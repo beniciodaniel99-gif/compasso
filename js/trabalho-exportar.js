@@ -1,0 +1,26 @@
+// Compasso — exporta usando o próprio motor de palco: o arquivo sai igual ao que se ouve ao vivo.
+import{Blocos,BL}from'./nucleo-util.js';import*as bd from'./dados.js';import{Zip,cabWav}from'./zip.js';import{Mp3Encoder}from'./lamejs.js';
+let Cls=null,bl=null;const porta=()=>({postMessage(){},onmessage:null});globalThis.sampleRate=44100;globalThis.currentTime=0;globalThis.AudioWorkletProcessor=class{constructor(){this.port=porta()}};globalThis.registerProcessor=(n,c)=>{Cls=c};
+async function render(m,op,recebe,prog){const M=new Cls(),fim=[false];M.port.postMessage=x=>{if(x.t=='fim')fim[0]=true};const manda=x=>M.port.onmessage({data:x}),D=m.deck;
+  manda({t:'click',v:m.click});manda({t:'voz',v:m.voz});manda({t:'niveis',v:m.niveis});manda({t:'guia',v:m.guia});for(const c of['click','guia','master'])manda({t:'canal',c,g:m.canais[c],mudo:c=='click'?!op.click:c=='guia'?!op.guia:false});for(const c of['click','guia','master'])M.can[c].g=M.mudo[c]?0:M.can[c].a;
+  manda({t:'saida',v:op.lr?{nch:2,band:[1,1,1],click:[0,0,1],guia:[0,0,1],pad:[1,1,1],fx:Object.fromEntries(['click','guia'].map(k=>[k,[0,0,1]]))}:{nch:2,band:[0,1,0],click:[0,1,0],guia:[0,1,0],pad:[0,1,0],fx:{}}});
+  const fx=D.fx.map(f=>({...f,mudo:!op.faixas.includes(f.id),solo:false,...(op.puro?{g:1,pan:0}:{})}));manda({t:'carregar',d:0,...D,fx,ver:1});M.d[0].fx.forEach(f=>{const v=f.mudo?0:f.g;f.l=v*(f.pan>0?1-f.pan:1);f.r=v*(f.pan<0?1+f.pan:1)});manda({t:'tocar',d:0});M.d[0].porta=1;
+  const dent=new Set(),ult=Math.ceil(D.n/BL)-1,tot=(D.cont?D.cont.fim-D.cont.ini:0)+D.rota.reduce((a,s)=>a+s.fim-s.ini,0);let feito=0;const Q=128,LOTE=32,E=new Float32Array(Q*LOTE),Dr=new Float32Array(Q*LOTE);let cauda=0;
+  while(true){const d=M.d[0],g=d.seg,i0=Math.max(0,Math.floor((d.pos-2000)/BL)),quer=new Set([i0,i0+1]);const prox=D.rota[d.cont?d.i:d.i+1];if(prox&&g&&g.fim-d.pos<BL)quer.add(Math.floor(prox.ini/BL)),quer.add(Math.floor(prox.ini/BL)+1);
+    for(const i of quer)if(i>=0&&i<=ult&&!dent.has(i)){dent.add(i);const v=await bd.lerVarios('blocos',D.fx.map(f=>[f.chave,f.id,i])),mm=Math.min(BL,D.n-i*BL);v.forEach((ab,k)=>manda({t:'bloco',d:0,ver:1,k,i,a:ab&&!fx[k].mudo?bl.abre(ab,mm):null}))}
+    for(const i of[...dent])if(!quer.has(i)){dent.delete(i);manda({t:'soltar',d:0,ver:1,l:[i]})}
+    for(let b=0;b<LOTE;b++){const o=[E.subarray(b*Q,b*Q+Q),Dr.subarray(b*Q,b*Q+Q)];o[0].fill(0);o[1].fill(0);M.process([],[o]);if(fim[0])cauda++}
+    await recebe(E,Dr);feito+=Q*LOTE;if((feito/(Q*LOTE)|0)%60==0){prog(Math.min(1,feito/tot));await new Promise(r=>setTimeout(r))}
+    if(fim[0]&&cauda>LOTE*2)break;if(feito>tot+44100*20)break}}
+const i16=(a,n)=>{const o=new Int16Array(n);for(let i=0;i<n;i++)o[i]=Math.max(-1,Math.min(1,a[i]))*32767;return o};
+async function arquivo(m,op,prog){if(op.fmt=='mp3'){const e=new Mp3Encoder(2,44100,op.kbps||192),p=[];await render(m,op,(E,D)=>{for(let i=0;i<E.length;i+=1152*3){const n=Math.min(1152*3,E.length-i);const b=e.encodeBuffer(i16(E.subarray(i),n),i16(D.subarray(i),n));if(b.length)p.push(new Uint8Array(b))}},prog);const f=e.flush();if(f.length)p.push(new Uint8Array(f));return p}
+  const p=[null];let n=0;await render(m,op,(E,D)=>{const o=new Int16Array(E.length*2);for(let i=0;i<E.length;i++){o[2*i]=Math.max(-1,Math.min(1,E[i]))*32767;o[2*i+1]=Math.max(-1,Math.min(1,D[i]))*32767}p.push(new Uint8Array(o.buffer));n+=E.length},prog);p[0]=new Uint8Array(cabWav(n));return p}
+const T={
+  async mix(m){const p=await arquivo(m,m.op,x=>postMessage({t:'progresso',p:x}));if(m.op.fmt=='mp3')return new Blob(p,{type:'audio/mpeg'});const z=new Zip();z.poe(m.nome+'.wav',p);return z.fim()},
+  async separadas(m){const z=new Zip(),l=[...(m.op.click?['click']:[]),...(m.op.guia?['guia']:[]),...m.op.faixas];for(let i=0;i<l.length;i++){const k=l[i],o={...m.op,lr:false,click:k=='click',guia:k=='guia',faixas:k=='click'||k=='guia'?[]:[k],puro:true};const p=await arquivo(m,o,x=>postMessage({t:'progresso',p:(i+x)/l.length}));z.poe(`${m.nome}/${String(i+1).padStart(2,'0')} ${m.rot[k]||k}.${m.op.fmt}`,p)}return z.fim()},
+  // pacote de cópia: as músicas inteiras do jeito que estão guardadas. O formato ZIP simples só vai até 4 GB: acima de 1 GB a cópia sai em partes, cada uma restaurável sozinha
+  async pacote(m){const LIM=m.limite||1e9,partes=[];let z=null,mus=[],k=0;const tot=m.musicas.reduce((a,x)=>a+x.faixas.length,0)||1,fecha=reps=>{z.poe('compasso.json',JSON.stringify({v:1,musicas:mus,repertorios:reps}));partes.push(z.fim());z=null;mus=[]};
+   for(const x of m.musicas){z??=new Zip();mus.push(x);for(const f of x.faixas){const p=[],q=Math.ceil(x.n/BL),ix=new Uint32Array(q);for(let i=0;i<q;i+=16){const v=await bd.lerVarios('blocos',Array.from({length:Math.min(16,q-i)},(_,j)=>[x.id,f.id,i+j]));v.forEach((ab,j)=>{ix[i+j]=ab?ab.byteLength:0;if(ab)p.push(new Uint8Array(ab))})}z.poe(`${x.id}/${f.id}.cps`,[new Uint8Array(ix.buffer),...p]);postMessage({t:'progresso',p:++k/tot})}if(z.o>=LIM&&x!==m.musicas[m.musicas.length-1])fecha([])}
+   z??=new Zip();fecha(m.repertorios||[]);return partes}
+};
+onmessage=async({data:m})=>{try{bl??=await Blocos.criar();if(!Cls)await import('./motor-worklet.js');postMessage({t:'ok',blob:await T[m.t](m)})}catch(e){postMessage({t:'erro',erro:e.message})}};

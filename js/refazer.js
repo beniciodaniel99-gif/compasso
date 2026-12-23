@@ -1,0 +1,3 @@
+// Compasso — refaz a análise a partir das faixas já guardadas.
+import{app,enfileirar,salvarMusica,novoEst}from'./estado.js';import{comAnalise}from'./musica.js';import{palco}from'./tela-palco.js';
+export function analisarDeNovo(m){return enfileirar(m.titulo,async(d,sinal)=>{sinal.aoCancelar=novoEst;app.est.prog=p=>d('Analisando de novo',p);const a=await app.est.pede({t:'reanalisar',chave:m.id,n:m.n,faixas:m.faixas.map(f=>f.id)});if(sinal.fim)throw new Error('cancelado');if(!a)throw new Error('Não achei um andamento confiável nesta música. Ajuste o BPM em Grade e tom.');comAnalise(m,a);palco.mudouMusica(m);await salvarMusica(m,true);return m},{mus:m.id})}

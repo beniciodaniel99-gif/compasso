@@ -1,0 +1,17 @@
+// Compasso — ZIP mínimo: escreve sem compressão (o áudio já vem comprimido) e lê os dois formatos comuns.
+let TB=null;export function crc32(a,c=0){if(!TB){TB=new Uint32Array(256);for(let i=0;i<256;i++){let x=i;for(let k=0;k<8;k++)x=x&1?0xEDB88320^(x>>>1):x>>>1;TB[i]=x}}c=~c;for(let i=0;i<a.length;i++)c=TB[(c^a[i])&255]^(c>>>8);return~c>>>0}
+const te=new TextEncoder();
+export class Zip{constructor(){this.p=[];this.c=[];this.o=0}
+  // partes: lista de Uint8Array/ArrayBuffer de um mesmo arquivo
+  poe(nome,partes){const nb=te.encode(nome);let crc=0,t=0;partes=[].concat(partes).map(x=>x instanceof Uint8Array?x:typeof x=='string'?te.encode(x):new Uint8Array(x));for(const x of partes){crc=crc32(x,crc);t+=x.length}
+    const h=new DataView(new ArrayBuffer(30));[[0,0x04034b50,4],[4,20,2],[6,0x800,2],[8,0,2],[10,0,2],[12,0x5b96,2],[14,crc,4],[18,t,4],[22,t,4],[26,nb.length,2],[28,0,2]].forEach(([o,v,s])=>s==4?h.setUint32(o,v,true):h.setUint16(o,v,true));
+    this.p.push(h.buffer,nb,new Blob(partes));/* o navegador pode levar o bloco para o disco */const d=new DataView(new ArrayBuffer(46));[[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x800,2],[10,0,2],[12,0,2],[14,0x5b96,2],[16,crc,4],[20,t,4],[24,t,4],[28,nb.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,this.o,4]].forEach(([o,v,s])=>s==4?d.setUint32(o,v,true):d.setUint16(o,v,true));this.c.push(d.buffer,nb);this.k=(this.k||0)+1;this.o+=30+nb.length+t}
+  fim(){const t=this.c.reduce((a,x)=>a+(x.byteLength??x.length),0),e=new DataView(new ArrayBuffer(22));[[0,0x06054b50,4],[8,this.k||0,2],[10,this.k||0,2],[12,t,4],[16,this.o,4]].forEach(([o,v,s])=>s==4?e.setUint32(o,v,true):e.setUint16(o,v,true));return new Blob([...this.p,...this.c,e.buffer],{type:'application/zip'})}}
+// reconhece um ZIP pelo conteúdo: o nome do arquivo pode chegar sem a terminação
+export async function ehZip(b){if(!b||b.size<22)return false;const a=new Uint8Array(await b.slice(0,4).arrayBuffer());return a[0]==0x50&&a[1]==0x4B&&a[2]==3&&a[3]==4}
+// lista os arquivos de um ZIP sem abrir tudo na memória
+export async function lerZip(b){const f=await b.slice(Math.max(0,b.size-66000)).arrayBuffer(),d=new DataView(f);let e=f.byteLength-22;while(e>=0&&d.getUint32(e,true)!=0x06054b50)e--;if(e<0)throw new Error('Este arquivo não é um ZIP válido.');
+  const q=d.getUint16(e+10,true),tam=d.getUint32(e+12,true),o=d.getUint32(e+16,true),c=await b.slice(o,o+tam).arrayBuffer(),v=new DataView(c),r=[],td=new TextDecoder();let p=0;
+  for(let i=0;i<q;i++){const m=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),us=v.getUint32(p+24,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),lo=v.getUint32(p+42,true),nome=td.decode(new Uint8Array(c,p+46,nl));p+=46+nl+xl+cl;
+    if(!nome.endsWith('/'))r.push({nome,tam:us,async abrir(){const h=new DataView(await b.slice(lo,lo+30).arrayBuffer()),a=lo+30+h.getUint16(26,true)+h.getUint16(28,true),bl=b.slice(a,a+cs);if(m==0)return bl;if(m!=8)throw new Error('Compressão do ZIP não suportada.');return new Response(bl.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()}})}return r}
+export function cabWav(n,sr=44100,c=2){const h=new DataView(new ArrayBuffer(44)),s=(o,t)=>[...t].forEach((x,i)=>h.setUint8(o+i,x.charCodeAt(0)));s(0,'RIFF');h.setUint32(4,36+n*c*2,true);s(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,c,true);h.setUint32(24,sr,true);h.setUint32(28,sr*c*2,true);h.setUint16(32,c*2,true);h.setUint16(34,16,true);s(36,'data');h.setUint32(40,n*c*2,true);return h.buffer}

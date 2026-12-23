@@ -1,0 +1,64 @@
+// Compasso — comanda o motor de palco: liga o áudio, carrega os dois lados e manda os comandos.
+import{montar,contagem,SR}from'./musica.js';import{gerarClick}from'./sons.js';
+export const PADRAO={modo:'estereo',trocaLados:false,contagem:1,contagemMeio:1,clickSom:'madeira',niveis:{ac:1,n:.75,c:0,s:0,mult:1},canais:{click:.8,guia:.85,pad:.55,master:1},mudos:{click:false,guia:false,pad:false,master:false},guia:{liga:true,antes:2,nome:true,conta:true},vozGuia:'masculina',padTipo:'quente',padFade:3,fade:4,salto:'fim',latencia:'balanced',multi:{},trab:0,manterTela:true,teclas:{},midi:{},estudio:{click:false,guia:false}};
+export class Motor{
+  constructor(cfg){this.cfg=cfg;this.ctx=null;this.st=null;this.mt=[null,null];this.ver=[0,0];this.at=0;this.ouv=new Set();this.pronto=[false,false];this.esp=[[],[]];this.vz={};this.pads={};this.padAtual=null;this.dono='palco'}
+  on(f){this.ouv.add(f);return()=>this.ouv.delete(f)}
+  emite(e){for(const f of this.ouv)try{f(e)}catch(x){console.error(x)}}
+  get ligado(){return!!this.no}
+  // liga uma vez só; se uma parte não carregar (sem internet na página), desfaz tudo para a próxima tentativa funcionar
+  async ligar(quieto){if(this.no){if(this.ctx.state!='running')this.ctx.resume().catch(()=>{});if(this.semVoz)this.carregarVoz(this.cfg.vozGuia).then(()=>{this.semVoz=false}).catch(()=>{});return}if(this.ligando)return this.ligando;return this.ligando=(async()=>{
+    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{} // iPhone: toca mesmo com a chave no silencioso
+    const c=this.ctx=new AudioContext({sampleRate:SR,latencyHint:this.cfg.latencia});c.resume();let al;
+    try{await c.audioWorklet.addModule(new URL('./motor-worklet.js',import.meta.url));al=new Worker(new URL('./alimentador.js',import.meta.url),{type:'module'});await new Promise((s,n)=>{al.onmessage=({data:m})=>m.t=='oi'?s():n(new Error(m.erro));al.onerror=()=>n(new Error('leitor'));al.postMessage({t:'oi'})})}
+    catch(e){al?.terminate();c.close().catch(()=>{});this.ctx=null;const x=new Error('O motor de áudio não carregou. Verifique a internet e toque em play de novo.');x.avisado=true;if(!quieto)this.emite({t:'erro',erro:x.message});throw x}
+    const mx=Math.min(16,c.destination.maxChannelCount||2);this.nch=mx;if(mx>2){try{c.destination.channelCount=mx;c.destination.channelInterpretation='discrete'}catch{this.nch=2}}
+    const no=new AudioWorkletNode(c,'compasso-motor',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[this.nch],channelInterpretation:this.nch>2?'discrete':'speakers'});no.connect(c.destination);c.onstatechange=()=>{if(c.state!='running'&&c.state!='closed'&&this.st?.d.some(x=>x.toca))this.emite({t:'aviso',txt:'O sistema interrompeu o áudio. Toque em play para continuar de onde parou.'})};no.onprocessorerror=()=>this.emite({t:'erro',erro:'O motor de áudio parou. Recarregue a página.'});
+    this.no=no;no.port.onmessage=({data:m})=>{if(m.t=='st'){this.st=m;this.at=m.at;this.quando=performance.now()}else if(m.t=='trocou')this.at=m.at;else if(m.t=='tropeco'){(this.registro??=[]).push({quando:Date.now(),motivo:m.erro});console.error('motor:',m.erro)}this.emite(m)};
+    this.al=al;this.al.onmessage=({data:m})=>{if(m.t=='pronta'&&m.ver==this.ver[m.d]){this.pronto[m.d]=true;this.esp[m.d].splice(0).forEach(f=>f());this.emite({t:'pronta',d:m.d})}else if(m.t=='falta'){(this.registro??=[]).push({quando:Date.now(),...m});if(this.registro.length>40)this.registro.shift()}else if(m.t=='medidas')this.aoMedir?.(m);else if(m.t=='erro')this.emite({t:'erro',erro:m.erro})};this.al.onerror=e=>this.emite({t:'erro',erro:e.message});
+    const ch=new MessageChannel();no.port.postMessage({t:'porta',p:ch.port1},[ch.port1]);this.al.postMessage({t:'porta',p:ch.port2},[ch.port2]);
+    this.aplicar();await this.carregarVoz(this.cfg.vozGuia).catch(()=>{this.semVoz=true;this.emite({t:'aviso',erro:1,txt:'A voz da guia não carregou. O app tenta de novo no próximo play.'})});this.emite({t:'ligou'});this.avisaSaida()})().finally(()=>this.ligando=null)}
+  manda(m,tr){this.no&&this.no.port.postMessage(m,tr||[]);if(m.t=='ativo'||m.t=='tocar')this.al?.postMessage({t:'at',d:m.d})}
+  // quanto o aparelho demora para ler o áudio e quantas vezes atrasou
+  medidas(){return this.al?new Promise(r=>{this.aoMedir=r;this.al.postMessage({t:'medidas'})}):Promise.resolve(null)}
+  // envia todos os ajustes gerais
+  aplicar(){const c=this.cfg;this.manda({t:'click',v:gerarClick(c.clickSom)});this.manda({t:'niveis',v:c.niveis});this.manda({t:'guia',v:c.guia});for(const k of['click','guia','pad','master'])this.manda({t:'canal',c:k,g:c.canais[k],mudo:!!c.mudos[k]});this.saida()}
+  saida(){this.saidasFora=0;const c=this.cfg,n=this.nch||2,L=c.trocaLados?1:0,R=1-L;let v;
+    this.semInterface=c.modo=='multi'&&n<=2;if(c.modo=='lr'||this.semInterface)v={nch:n,band:[R,R,1],click:[L,L,1],guia:[L,L,1],pad:[R,R,1],fx:{click:[L,L,1],guia:[L,L,1]}};
+    else if(c.modo=='multi'&&n>2){const q=c.multi,fora=[],p=(k,d)=>{let x=q[k]??d;if(x.some(c=>c>=n)){fora.push(k);x=d.every(c=>c<n)?d:[0,1]}return x.length==1?[x[0],x[0],1]:[x[0],x[1],0]};v={nch:n,band:p('banda',[0,1]),click:p('click',[2]),guia:p('guia',[n>3?3:2]),pad:p('pad',[0,1]),padSep:!!q.pad,fx:{click:p('click',[2]),guia:p('guia',[n>3?3:2])}};for(const k in q)if(!/^(banda|click|guia|pad)$/.test(k))v.fx[k]=p(k,[0,1]);this.saidasFora=fora.length?n:0}
+    else v={nch:n,band:[0,1,0],click:[0,1,0],guia:[0,1,0],pad:[0,1,0],fx:{}};this.manda({t:'saida',v})}
+  avisaSaida(){if(this.saidasFora)this.emite({t:'aviso',erro:1,txt:`A interface ligada tem só ${this.saidasFora} saídas. O que estava nas outras foi para as primeiras: confira em Ajustes, Saída de áudio.`});if(this.semInterface)this.emite({t:'aviso',erro:1,txt:'A interface de áudio não apareceu. Por segurança, click e guia estão só na esquerda e a banda só na direita.'})}
+  async carregarVoz(q){if(!this.vz[q]){const j=await(await fetch(new URL(`../dados/voz-${q}.json`,import.meta.url))).json(),o={};await Promise.all(Object.entries(j).map(async([k,b])=>{const s=atob(b),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);const x=(await this.ctx.decodeAudioData(a.buffer)).getChannelData(0);
+      let m=0;for(const v of x)m=Math.max(m,Math.abs(v));let p=0;while(p<x.length&&Math.abs(x[p])<m*.03)p++;o[k]=x.slice(Math.max(0,p-220))}));this.vz[q]=o}this.manda({t:'voz',v:this.vz[q]})}
+  // carrega uma música em um dos lados (0 ou 1)
+  carregar(d,m,it,i=0){const mt=montar(m,it,this.cfg);if(!mt.rota[i])i=0;mt.musica=m;mt.item=it;this.mt[d]=mt;const ver=this.ver[d]=(this.ver[d]+1)%1e6+d*1e6+1;this.pronto[d]=false;const ct=contagem(mt,i,mt.comp,this.cfg[i?'contagemMeio':'contagem']),pos=ct?ct.ini:mt.rota[i]?mt.rota[i].ini:0;mt.i0=i;mt.pos0=pos;mt.cont0=!!ct;
+    this.manda({t:'carregar',d,ver,fx:mt.fx,n:mt.n,gr:mt.gr,rota:mt.rota,pos,i,cont:ct});this.al.postMessage({t:'deck',d,v:{ver,n:mt.n,fx:mt.fx.map(f=>({id:f.id,chave:f.chave})),rota:mt.rota.map(s=>({ini:s.ini,fim:s.fim})),pos,i,cont:ct?ct.fim:null}});return mt}
+  espera(d){return this.pronto[d]?Promise.resolve():new Promise(r=>this.esp[d].push(r))}
+  limpar(d){this.mt[d]=null;this.ver[d]++;this.manda({t:'limpar',d});this.al&&this.al.postMessage({t:'deck',d,v:null})}
+  posicionar(d,i,semContagem){const mt=this.mt[d];if(!mt||!mt.rota[i])return;const ct=semContagem?null:contagem(mt,i,mt.comp,this.cfg[i?'contagemMeio':'contagem']);mt.i0=i;mt.pos0=ct?ct.ini:mt.rota[i].ini;mt.cont0=!!ct;this.manda({t:'posicao',d,i,pos:ct?ct.ini:mt.rota[i].ini,cont:ct})}
+  // vai a um ponto exato da onda (sem contagem)
+  buscar(d,i,pos){this.manda({t:'posicao',d,i,pos:Math.round(pos),cont:null})}
+  async tocar(d=this.at,fade0){await this.ligar();if(this.ctx.state!='running')await this.ctx.resume();this.manda({t:'tocar',d,fade0})}
+  pausar(){this.manda({t:'pausar'})}
+  salto(d,i,quando){this.manda({t:'salto',d,v:i==null?null:{i,quando}})}
+  loop(d,v){this.manda({t:'loop',d,v})}
+  fade(d,v,s=this.cfg.fade){this.manda({t:'fade',d,v,s})}
+  passagem(d,tipo,s){this.manda({t:'trans',d,v:{tipo,s}})}
+  cruzar(s){this.manda({t:'cruzar',s})}
+  faixa(d,id,v){const mt=this.mt[d];if(!mt)return;const k=mt.fx.findIndex(f=>f.id==id);if(k<0)return;Object.assign(mt.fx[k],v);this.manda({t:'fx',d,k,v})}
+  canal(c,v){if('g'in v)this.cfg.canais[c]=v.g;if('mudo'in v)this.cfg.mudos[c]=v.mudo;this.manda({t:'canal',c,...v})}
+  // o Estúdio tem o próprio liga e desliga de click e guia, para não mexer no que está valendo no Palco
+  mudosDe(v){for(const c of['click','guia'])this.manda({t:'canal',c,mudo:!!v[c]})}
+  niveis(v){Object.assign(this.cfg.niveis,v);this.manda({t:'niveis',v})}
+  novaRota(d,rota,i){const mt=this.mt[d];mt.rota=rota;this.manda({t:'rota',d,rota,i});this.al.postMessage({t:'rota',d,rota:rota.map(s=>({ini:s.ini,fim:s.fim}))})}
+  // pads: gera no trabalhador e guarda por tom
+  async pad(raiz,est){this.padAtual=raiz;if(raiz==null){this.manda({t:'pad',v:null,s:this.cfg.padFade});return}const tp=this.cfg.padTipo,k=raiz+tp;if(!this.pads[k])this.pads[k]=est.pede({t:'pad',raiz,tipo:tp});const p=await this.pads[k];if(this.padAtual!==raiz||this.cfg.padTipo!=tp)return;this.manda({t:'pad',v:[p.E.slice(),p.D.slice()],s:this.cfg.padFade})}
+  // posição atual estimada, em amostras, para desenhar sem tranco
+  agora(d=this.at){const s=this.st,x=s&&s.d[d];
+    // o motor ainda não respondeu (áudio à espera do primeiro toque): mostra o ponto de partida
+    if(!x||x.ver!=this.ver[d]){const t=this.mt[d];return t?{toca:false,pos:t.pos0||0,i:t.i0||0,cont:t.cont0,loop:0,salto:null,fade:1,fadeAlvo:1,faltas:0,m:t.fx.map(()=>0)}:null}const p=x.toca?x.pos+Math.min(.25,(performance.now()-this.quando)/1e3)*SR:x.pos;return{...x,pos:p}}
+}
+// conversa por promessas com um trabalhador
+export class Trab{constructor(arq,prog){this.w=new Worker(new URL(arq,import.meta.url),{type:'module'});this.p={};this.k=0;this.prog=prog;this.w.onmessage=({data:m})=>{if(m.t=='progresso'){this.prog&&this.prog(m.p,m.id);return}const f=this.p[m.id];if(!f)return;delete this.p[m.id];m.t=='erro'?f[1](new Error(m.erro)):f[0](m.r!==undefined?m.r:m)};this.w.onerror=e=>{const er=new Error(e.message||'Uma parte do app não carregou. Verifique a internet e tente de novo. A versão instalada funciona sem internet.');for(const k in this.p)this.p[k][1](er);this.p={}}}
+  pede(m,tr){const id=++this.k;return new Promise((s,n)=>{this.p[id]=[s,n];this.w.postMessage({...m,id},tr||[])})}
+  mata(){this.morto=true;this.w.terminate();for(const k in this.p)this.p[k][1](new Error('cancelado'));this.p={}}}
