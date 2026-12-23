@@ -11,7 +11,7 @@ só para fins científicos: https://github.com/facebookresearch/demucs/issues/32
 
 ==============================================================================
 
-SCNet, pesos do modelo de separação em 4 faixas (modelo/scnet.bin), convertidos
+SCNet, pesos do modelo de separação em 4 faixas (modelo/scnet-*.bin), convertidos
 para meia precisão. https://github.com/starrytong/SCNet
 Licença dos pesos confirmada pelo autor em
 https://github.com/starrytong/SCNet/issues/35
@@ -19,6 +19,46 @@ https://github.com/starrytong/SCNet/issues/35
 MIT License
 
 Copyright (c) 2024 starrytong
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+
+Análise da música (modelo/ouvido-*.bin): duas redes, convertidas para meia
+precisão e reunidas num arquivo só. O código que as executa foi escrito para este app.
+
+Batidas e tempo 1: "Beat This! Accurate Beat Tracking Without DBN Postprocessing",
+de Francesco Foscarin, Jan Schlüter e Gerhard Widmer (ISMIR 2024), modelo pequeno.
+Código e pesos sob a licença MIT, segundo os autores.
+https://github.com/CPJKU/beat_this
+Arquivo de origem: https://github.com/danigb/beat-this-rs
+
+Acordes: "Large-Vocabulary Chord Transcription via Chord Structure Decomposition",
+de Junyan Jiang, Ke Chen, Wei Li e Gus Xia (ISMIR 2019), cinco modelos.
+https://github.com/music-x-lab/ISMIR2019-Large-Vocabulary-Chord-Recognition
+Arquivos de origem: pacote lv-chordia 1.1.0, https://pypi.org/project/lv-chordia/
+
+MIT License
+
+Copyright (c) 2024 Institute of Computational Perception, JKU Linz, Austria
+Copyright (c) 2025 danigb (Rust port)
+Copyright (c) 2023 Music X Lab
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -87,9 +127,19 @@ way to do this is to:
 
 ==============================================================================
 
-Kokoro-82M, usado para gerar as palavras da guia falada (dados/voz-*.json).
-https://huggingface.co/hexgrad/Kokoro-82M
-Licença Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Vozes da guia falada (dados/voz-*.json): áudio sintético, gerado para este app em
+23/12/2026. O timbre foi inventado a partir de uma descrição escrita; não é gravação
+nem imitação de uma pessoa real. Os modelos usados não acompanham o app.
+
+Timbre: Qwen3-TTS-12Hz-1.7B-VoiceDesign, da equipe Qwen, Alibaba Cloud. Licença
+Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign
+
+Fala: Chatterbox Multilingual, versão para o português do Brasil, da Resemble AI.
+Licença MIT, Copyright (c) 2025 Resemble AI, com o mesmo texto da licença MIT acima.
+https://huggingface.co/ResembleAI/Chatterbox-Multilingual-pt-br
+O Chatterbox põe no áudio uma marca inaudível, que identifica som gerado por
+computador. Ela não foi retirada.
 
 ==============================================================================
 

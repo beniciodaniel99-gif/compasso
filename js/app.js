@@ -1,15 +1,18 @@
 // Compasso — ponto de partida: abre os dados, monta o menu e troca de tela.
 import{app,carregarTudo,tarefas,aoMudarFila,cancelar,limpeza,gravarPendentes}from'./estado.js';import{$,ic,marca,icone,esc,avisar}from'./ui.js';import{soMemoria}from'./dados.js';import{tempo}from'./musica.js';
-import{telaBiblioteca}from'./tela-biblioteca.js';import{telaRepertorios}from'./tela-repertorio.js';import{telaEstudio}from'./tela-estudio.js';import{telaPalco,palco}from'./tela-palco.js';import{telaAjustes}from'./tela-ajustes.js';import{ligarControles}from'./controle.js';import{oferecerTodos}from'./exportar.js';import{receberArquivos}from'./importar.js';
+import{telaBiblioteca}from'./tela-biblioteca.js';import{telaRepertorios}from'./tela-repertorio.js';import{telaEstudio}from'./tela-estudio.js';import{telaPalco,palco}from'./tela-palco.js';import{telaAjustes}from'./tela-ajustes.js';import{ligarControles}from'./controle.js';import{oferecerTodos}from'./exportar.js';import{receberArquivos}from'./importar.js';import{adiantar,comPena}from'./motores.js';
 const TELAS={biblioteca:['Biblioteca','bib',telaBiblioteca],repertorios:['Repertórios','rep',telaRepertorios],estudio:['Estúdio','est',telaEstudio],palco:['Palco','palco',telaPalco],ajustes:['Ajustes','aj',telaAjustes]};
 let sair=null;
-export function ir(tela,par={}){if(sair){try{sair()}catch(e){console.error(e)}}sair=null;app.tela=tela;app.par=par;document.body.dataset.tela=tela;const t=$('#tela');t.scrollTop=0;t.innerHTML='';for(const b of document.querySelectorAll('nav.lado button'))b.toggleAttribute('aria-current',0),b.dataset.ir==tela?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');sair=TELAS[tela][2](t,par)||null;pintaFila();if(tela!='palco'&&app.prontos.length)setTimeout(()=>{if(app.tela!='palco'&&!document.querySelector('dialog'))oferecerTodos(app.prontos.splice(0))},150);try{if(location.hash.slice(1)!=tela)history.replaceState(null,'','#'+tela)}catch{}}
+export function ir(tela,par={}){if(sair){try{sair()}catch(e){console.error(e)}}sair=null;app.tela=tela;app.par=par;document.body.dataset.tela=tela;const t=$('#tela');document.body.append($('#fila'));t.scrollTop=0;t.innerHTML='';for(const b of document.querySelectorAll('nav.lado button'))b.toggleAttribute('aria-current',0),b.dataset.ir==tela?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');sair=TELAS[tela][2](t,par)||null;pintaFila();if(tela!='palco'&&app.prontos.length)setTimeout(()=>{if(app.tela!='palco'&&!document.querySelector('dialog'))oferecerTodos(app.prontos.splice(0))},150);try{if(location.hash.slice(1)!=tela)history.replaceState(null,'','#'+tela)}catch{}}
 app.ir=ir;
 $('nav.lado').innerHTML=`<div class="marca">${marca(34)}</div>`+Object.entries(TELAS).map(([k,[n,i]])=>`<button data-ir="${k}" class="${k=='ajustes'?'fim':''}">${ic(i,22)}<span>${n}</span></button>`).join('');
 $('nav.lado').onclick=e=>{const b=e.target.closest('[data-ir]');if(b)ir(b.dataset.ir)};
 // cartão de tarefas em andamento
 let fAt=null;
-const pintaFila=()=>{const l=tarefas(),f=$('#fila');f.hidden=!l.length||document.body.dataset.tela=='palco';if(!l.length){fAt=null;return}const t=l[0];
+const emPe=matchMedia('(max-width:899px) and (orientation:portrait)');
+const pintaFila=()=>{const l=tarefas(),f=$('#fila');
+  // no Estúdio do celular em pé, o cartão entra embaixo do cabeçalho: flutuando, ele cobria o botão de tocar
+  const lar=document.body.dataset.tela=='estudio'&&emPe.matches&&$('.eh')||document.body;if(f.parentNode!=lar)lar.append(f);f.hidden=!l.length||document.body.dataset.tela=='palco';if(!l.length){fAt=null;return}const t=l[0];
   // o cartão só é montado uma vez por tarefa: refeito a cada passo, ele engolia o toque no X
   if(fAt!==t){fAt=t;f.innerHTML=`<div class="l1"><b></b><button class="bt nu so" aria-label="Cancelar">${ic('x',17)}</button></div><div class="barra"><i></i></div><div class="sua" style="font-size:13.5px"></div>`;$('b',f).textContent=t.nome;$('button',f).onclick=()=>cancelar(t)}
   $('.barra i',f).style.width=(t.p*100).toFixed(1)+'%';$('.sua',f).textContent=t.txt+(t.p&&!t.sinal.fim?' · '+Math.round(t.p*100)+'%':'')+(t.resta?' · faltam ~'+(t.resta<90?Math.max(5,Math.round(t.resta/5)*5)+' s':Math.round(t.resta/60)+' min'):'')+(l.length>1?' · mais '+(l.length-1):'')};aoMudarFila(pintaFila);
@@ -22,7 +25,9 @@ addEventListener('unhandledrejection',e=>{if(e.reason?.avisado)e.preventDefault(
 (async()=>{try{await carregarTudo()}catch(e){console.error(e);$('#tela').innerHTML=`<div class="pag"><h1>Não consegui abrir seus dados</h1><p class="sua">${esc(e.message)}. Recarregue a página.</p></div>`;return}
   if(app.naPagina&&self.claude?.use){claude.use('downloads').then(d=>app.baixar=d).catch(()=>{});claude.use('desktop').then(d=>{app.desk=d;d?.app?.dock?.setIcon(icone(256).toDataURL('image/png')).catch(()=>{});if(app.tela=='ajustes')app.aoInstalar?.()}).catch(()=>{})}
   // versão instalável: guarda o app inteiro para abrir sem internet
-  if(!app.naPagina&&'serviceWorker'in navigator&&document.querySelector('link[rel=manifest]'))navigator.serviceWorker.register('sw.js').catch(e=>console.warn('sem modo offline:',e.message));
+  if(!app.naPagina&&'serviceWorker'in navigator&&document.querySelector('link[rel=manifest]')){navigator.serviceWorker.addEventListener('message',e=>{if(e.data?.t=='guardando'){app.guardando=e.data.p;app.aoInstalar?.()}});navigator.serviceWorker.register('sw.js').then(r=>{const f=()=>app.aoInstalar?.();(r.installing||r.waiting||r.active)?.addEventListener('statechange',f);navigator.serviceWorker.ready.then(f);
+    // versão nova já guardada: avisa, e a pessoa escolhe a hora de trocar
+    const nova=()=>{if(!r.waiting||!r.active)return;f();if(app.tela!='palco'&&!palco.tocando)avisar('Há uma versão nova do Compasso. Para trocar agora: Ajustes, “Instalar e compartilhar”.')};nova();r.addEventListener('updatefound',()=>{const w=r.installing;w?.addEventListener('statechange',()=>{if(w.state=='installed')nova()})})}).catch(e=>{app.semGuardar=e.message;console.warn('sem modo offline:',e.message)});app.adiantar=()=>adiantar(()=>palco.tocando||tarefas().some(t=>!t.copia));if(!comPena())setTimeout(app.adiantar,6000)}
   palco.iniciar();await palco.restaurar();ligarControles();setInterval(pintaToca,300);
   // deixa o motor de áudio carregado desde já: se a internet cair antes do primeiro play, o Palco toca assim mesmo
   setTimeout(()=>{app.motor.ligar(true).catch(()=>{});app.pads.pede({t:'oi'}).catch(()=>{})},1200);

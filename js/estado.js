@@ -1,8 +1,10 @@
 // Compasso — estado do app e fila de tarefas demoradas (separar, preparar tom, exportar).
-import*as bd from'./dados.js';import{Motor,Trab,PADRAO}from'./motor.js';import{chaveVar,montar,id}from'./musica.js';import{avisar}from'./ui.js';
+import*as bd from'./dados.js';import{Motor,Trab,PADRAO}from'./motor.js';import{chaveVar,montar,id,escolhido,nomeTom}from'./musica.js';import{avisar}from'./ui.js';
 export const app={cfg:structuredClone(PADRAO),musicas:[],reps:[],motor:null,est:null,pads:null,prontos:[],tela:'biblioteca',par:{},naPagina:location.hostname.endsWith('claudeusercontent.com'),baixar:null};
 const junta=(a,b)=>{for(const k in b)if(b[k]&&typeof b[k]=='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]=='object')junta(a[k],b[k]);else a[k]=b[k];return a};
-export async function carregarTudo(){await bd.abrir();const c=await bd.ler('ajustes','cfg').catch(()=>null);if(c)junta(app.cfg,c);app.cfg.mudos.master=false;if(app.cfg.canais.master<.05)app.cfg.canais.master=1;app.musicas=(await bd.todos('musicas')).sort((a,b)=>b.criado-a.criado);app.reps=await bd.todos('repertorios');ordenarReps();app.motor=new Motor(app.cfg);novoEst();app.pads=new Trab('./trabalho-pad.js');for(const m of app.musicas)if(!(m.bpm>0)){m.bpm=80;m.batidas=null;m.um=0;m.t0=0}try{navigator.storage?.persist?.()}catch{}}
+export async function carregarTudo(){await bd.abrir();const c=await bd.ler('ajustes','cfg').catch(()=>null);if(c){junta(app.cfg,c);if(!c.salto2)app.cfg.salto=PADRAO.salto}app.cfg.mudos.master=false;if(app.cfg.canais.master<.05)app.cfg.canais.master=1;app.musicas=(await bd.todos('musicas')).sort((a,b)=>b.criado-a.criado);app.reps=await bd.todos('repertorios');ordenarReps();app.motor=new Motor(app.cfg);novoEst();app.pads=new Trab('./trabalho-pad.js');for(const m of app.musicas)if(!(m.bpm>0)){m.bpm=80;m.batidas=null;m.um=0;m.t0=0}app.musicas.forEach(acompanhaBpm);
+  // versões feitas quando o baixo ainda saía um pouco desafinado: são refeitas quando forem usadas
+  for(const m of app.musicas)if(!m.vb&&Object.keys(m.vars||{}).length&&m.faixas.some(f=>/^baixo/.test(f.id))){m.vars={};m.vb=1;await bd.gravar('musicas',m.id,limpa(m))}try{navigator.storage?.persist?.()}catch{}}
 // cancelar uma análise em andamento: encerra o trabalhador e abre outro
 export function novoEst(){app.est?.mata();app.est=new Trab('./trabalho-estudio.js')}
 export function ordenarReps(){app.reps.sort((a,b)=>(b.data||'').localeCompare(a.data||'')||b.criado-a.criado)}
@@ -16,7 +18,11 @@ const limpa=m=>{const o={...m};delete o._;return o};
 export function salvarRep(r){if(!app.reps.includes(r))return Promise.resolve();ordenarReps();return bd.gravar('repertorios',r.id,JSON.parse(JSON.stringify(r))).catch(e=>avisar('Não consegui salvar: '+e.message,1))}
 export const musica=i=>app.musicas.find(m=>m.id==i);
 export async function apagarMusica(m){apagadas.add(m.id);for(const t of tarefas())if(t.mus==m.id)cancelar(t);app.musicas=app.musicas.filter(x=>x!=m);for(const r of app.reps){const n=r.itens.length;r.itens=r.itens.filter(i=>i.m!=m.id);if(n!=r.itens.length)salvarRep(r)}await bd.apagar('musicas',m.id);await bd.apagarBlocos(m.id);for(const v in m.vars||{})await bd.apagarBlocos(v)}
-export function novoItem(m){return{id:id(),m:m.id,semis:0,bpm:null,trans:'parar',transS:4,padContinua:true}}
+// Corrigir o BPM da gravação (metade, dobro, valor digitado ou nova análise) não pode mudar a velocidade do que já foi escolhido:
+// o BPM pedido na música e em cada repertório acompanha na mesma proporção. Acerto pequeno, de até 3%, mantém o número pedido.
+// Ao restaurar uma cópia, a música e os repertórios que vieram nela (novos) já estão certos entre si; só os outros repertórios acompanham.
+const bpmDe=new WeakMap();export function acompanhaBpm(m,novos){const a=bpmDe.get(m),b=m.bpm;bpmDe.set(m,b);if(!a||!b||a==b)return;const k=b/a;if(Math.abs(Math.log2(k))<.045)return;if(m.bpmT&&!novos)m.bpmT*=k;for(const r of app.reps){if(novos?.has(r.id))continue;let v=0;for(const i of r.itens)if(i.m==m.id&&i.bpm){i.bpm*=k;v=1}if(v)salvarRep(r)}for(const i of app.filaPalco?.()||[])if(i.m==m.id&&i.bpm&&!app.reps.some(r=>r.itens.includes(i)))i.bpm*=k}
+export function novoItem(m){return{id:id(),m:m.id,...escolhido(m),trans:'parar',transS:4,padContinua:true}}
 // ---------- filas de tarefas ----------
 // uma para separar, analisar e exportar; outra para preparar tom e andamento, que não espera uma separação longa
 const filas={geral:[],tom:[]},atual={geral:null,tom:null};const ouv=new Set();export const aoMudarFila=f=>{ouv.add(f);return()=>ouv.delete(f)};const avisaFila=()=>ouv.forEach(f=>f());
@@ -33,9 +39,18 @@ let trava=null;async function anda(v){if(atual[v]||!filas[v].length)return;const
 // ---------- outro tom ou andamento ----------
 const soa=c=>(app.motor?.mt||[]).some(t=>t?.chave==c); // versão carregada no Palco: nunca é apagada
 export const varPronta=(m,it)=>{const c=chaveVar(m,it);return c==m.id||!m.faixas.length||!!(m.vars&&m.vars[c])};
-export function prepararVar(m,it){if(varPronta(m,it))return null;const c=chaveVar(m,it),ja=tarefas().find(t=>t.chave==c);if(ja)return ja;const s=it.semis||0,r=(it.bpm||m.bpm)/m.bpm;
-  return enfileirar(m.titulo,async(diz,sinal)=>{const rot='Preparando '+[s?(s>0?'+':'')+s+(Math.abs(s)>1?' semitons':' semitom'):'',Math.abs(r-1)>1e-4?(it.bpm+' BPM').replace('.',','):''].filter(Boolean).join(' e ');diz(rot,0);const t0=performance.now(),w=new Trab('./trabalho-tom.js',p=>diz(rot,p));sinal.aoCancelar=()=>w.mata();try{const fx=m.faixas.filter(f=>!(Math.abs(r-1)<1e-4&&/^(bateria|percussao|loop)/.test(f.id))).map(f=>({id:f.id,chave:m.id}));await w.pede({n:m.n,faixas:fx,semis:s,razao:r,chaveNova:c});if(fx.length)app.cfg.velTom=(performance.now()-t0)/1e3/(m.n/44100*fx.length)}catch(e){if(!soa(c))await bd.apagarBlocos(c).catch(()=>{});throw e}finally{w.mata()}if(sinal.fim){if(!soa(c))await bd.apagarBlocos(c);throw new Error('cancelado')}
-    m.vars={...(m.vars||{}),[c]:Date.now()};await salvarMusica(m,true);salvarCfg();limparVars(m,c);return c},{chave:c,mus:m.id,via:'tom'})}
+// tom e BPM que já dá para tocar: o escolhido, ou o último que estava pronto enquanto o novo é preparado
+const ultPronto=new WeakMap();export function usavel(m){const e=escolhido(m);if(varPronta(m,e)){ultPronto.set(m,e);return e}const p=ultPronto.get(m);return p&&varPronta(m,p)?p:{semis:0,bpm:null}}
+// o preparo foi cancelado ou falhou: a música volta ao que estava pronto, para a tela não prometer um tom que não soa
+function volta(m,c,pediu){if(!app.musicas.includes(m)||chaveVar(m,escolhido(m))!=c||varPronta(m,escolhido(m))||emPreparo(c))return;const p=usavel(m);m.semis=p.semis;m.bpmT=p.bpm;salvarMusica(m);avisar(`${pediu?'Preparo cancelado. ':''}“${m.titulo}” continua ${nomeVersao(m,p)}.`);avisaFila()}
+export const nomeVersao=(m,e)=>e.semis||e.bpm&&Math.abs(e.bpm-m.bpm)>.005?[m.tom?'em '+nomeTom(m.tom,e.semis):'',String(Math.round((e.bpm||m.bpm)*10)/10).replace('.',',')+' BPM'].filter(Boolean).join(', '):'como na gravação';
+// versões que uma exportação está esperando ou lendo: não podem ser canceladas nem apagadas
+export const emUso=new Set();
+export const emPreparo=c=>tarefas().find(t=>t.chave==c&&!t.sinal.fim);
+// urgente: a música que está no ponto no Palco passa na frente das outras versões à espera
+export function prepararVar(m,it,urgente){if(varPronta(m,it))return null;const c=chaveVar(m,it),l=filas.tom,ja=emPreparo(c);if(ja){const k=l.indexOf(ja);if(urgente&&k>0){l.splice(k,1);l.unshift(ja);avisaFila()}return ja}const s=it.semis||0,r=(it.bpm||m.bpm)/m.bpm;
+  const t=enfileirar(m.titulo,async(diz,sinal)=>{const rot='Preparando '+[s?(s>0?'+':'')+s+(Math.abs(s)>1?' semitons':' semitom'):'',Math.abs(r-1)>1e-4?(Math.round((it.bpm||m.bpm)*10)/10+' BPM').replace('.',','):''].filter(Boolean).join(' e ');diz(rot,0);const t0=performance.now(),w=new Trab('./trabalho-tom.js',p=>diz(rot,p));sinal.aoCancelar=()=>w.mata();try{const fx=m.faixas.filter(f=>!(Math.abs(r-1)<1e-4&&/^(bateria|percussao|loop)/.test(f.id))).map(f=>({id:f.id,chave:m.id}));await w.pede({n:m.n,faixas:fx,semis:s,razao:r,chaveNova:c});if(fx.length)app.cfg.velTom=(performance.now()-t0)/1e3/(m.n/44100*fx.length)}catch(e){if(!soa(c))await bd.apagarBlocos(c).catch(()=>{});throw e}finally{w.mata()}if(sinal.fim){if(!soa(c))await bd.apagarBlocos(c);throw new Error('cancelado')}
+    m.vars={...(m.vars||{}),[c]:Date.now()};m.vb=1;await salvarMusica(m,true);salvarCfg();limparVars(m,c);return c},{chave:c,mus:m.id,via:'tom'});t.fim.catch(()=>t.calado||volta(m,c,t.sinal.fim));if(urgente&&l.length>1){l.splice(l.indexOf(t),1);l.unshift(t)}return t}
 // quanto este aparelho leva para preparar outra versão desta música, em segundos (aprendido no último preparo)
 export const tempoTom=m=>app.cfg.velTom?app.cfg.velTom*m.n/44100*m.faixas.length:null;
 // a seção foi dividida no Estúdio: onde o repertório tem ordem própria, a parte nova entra logo depois da antiga
@@ -43,6 +58,6 @@ export function dividiu(m,velha,nova){for(const r of app.reps){let v=0;for(const
 // repertórios em que esta música toca numa ordem própria de seções
 export const comOrdem=(m,s)=>app.reps.filter(r=>r.itens.some(i=>i.m==m.id&&i.arranjo&&(!s||i.arranjo.includes(s)))).map(r=>r.nome);
 // a pessoa trocou o tom de novo: desiste de preparar versões que ninguém usa mais
-export function soltarVersoes(m,outros=[]){const uso=new Set();for(const i of[...app.reps.flatMap(r=>r.itens),...app.filaPalco?.()||[],...outros])if(i.m==m.id)uso.add(chaveVar(m,i));for(const t of tarefas())if(t.chave&&t.chave.startsWith(m.id+'@')&&!uso.has(t.chave))cancelar(t)}
+export function soltarVersoes(m,outros=[]){const uso=new Set([chaveVar(m,escolhido(m))]);for(const i of[...app.reps.flatMap(r=>r.itens),...app.filaPalco?.()||[],...outros])if(i.m==m.id)uso.add(chaveVar(m,i));for(const t of tarefas())if(t.chave&&t.chave.startsWith(m.id+'@')&&!uso.has(t.chave)&&!emUso.has(t.chave))cancelar(t)}
 // guarda só as versões em uso em algum repertório (e a mais nova)
-async function limparVars(m,nova){const uso=new Set([nova]);for(const t of app.motor?.mt||[])if(t)uso.add(t.chave);for(const i of app.filaPalco?.()||[])if(i.m==m.id)uso.add(chaveVar(m,i));for(const r of app.reps)for(const i of r.itens)if(i.m==m.id)uso.add(chaveVar(m,i));for(const k of Object.keys(m.vars||{}))if(!uso.has(k)&&Object.keys(m.vars).length>3){delete m.vars[k];await bd.apagarBlocos(k)}salvarMusica(m)}
+async function limparVars(m,nova){const uso=new Set([nova,chaveVar(m,escolhido(m)),...emUso]);for(const t of app.motor?.mt||[])if(t)uso.add(t.chave);for(const i of app.filaPalco?.()||[])if(i.m==m.id)uso.add(chaveVar(m,i));for(const r of app.reps)for(const i of r.itens)if(i.m==m.id)uso.add(chaveVar(m,i));for(const k of Object.keys(m.vars||{}))if(!uso.has(k)&&Object.keys(m.vars).length>3){delete m.vars[k];await bd.apagarBlocos(k)}salvarMusica(m)}

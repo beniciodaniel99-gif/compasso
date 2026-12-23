@@ -1,5 +1,8 @@
 // Compasso — análise musical: andamento, tempo 1, tom, acordes e seções. Roda num trabalhador à parte ou no Node.
 export const NOMES=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+// escrita dos acidentes conforme o tom: sol sustenido em mi maior, lá bemol em mi bemol
+const SUS=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],BEM=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+export const escala=t=>{if(!t)return NOMES;const m=((t.r+(t.m?3:0))%12+12)%12;return[2,4,6,7,9,11].includes(m)?SUS:[1,3,5,8,10].includes(m)?BEM:NOMES};
 const SR=22050;
 // ---------- FFT real simples ----------
 function criarFFT(N){const n=N/2,h=n/2,c=new Float32Array(h),s=new Float32Array(h),rev=new Uint16Array(n);const b=Math.round(Math.log2(n));for(let i=0;i<h;i++){c[i]=Math.cos(2*Math.PI*i/n);s[i]=-Math.sin(2*Math.PI*i/n)}for(let i=0;i<n;i++){let r=0;for(let k=0;k<b;k++)if(i>>k&1)r|=1<<(b-1-k);rev[i]=r}
@@ -11,7 +14,7 @@ const hann=n=>Float32Array.from({length:n},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/n))
 // 44,1 kHz estéreo -> 22,05 kHz mono
 export function reduzir(E,D){const n=E.length>>1,y=new Float32Array(n);const c=[.0,.03125,.0,-.28125*0,.0];for(let i=0;i<n;i++){const j=i*2,g=k=>(E[k]||0)+(D[k]||0);y[i]=.25*g(j)+.125*(g(j-1)+g(j+1))}return y}
 // ---------- ataques ----------
-function ataques(x,hop=128,n=1024){if(hop==256){const r=ataques(x,-256,n),d=k=>{const a=r[k],o=new Float32Array(a.length*2);for(let i=0;i<a.length;i++){o[2*i]=a[i];o[2*i+1]=.5*(a[i]+(a[i+1]||0))}return o};return{env:d('env'),low:d('low'),hi:d('hi'),fr:r.fr*2,T:r.T*2}}hop=Math.abs(hop);const F=criarFFT(n),w=hann(n),h=n/2,m=new Float32Array(h+1),T=Math.floor(x.length/hop),B=[[1,7],[7,40],[40,140],[140,h]],env=new Float32Array(T),low=new Float32Array(T),hi=new Float32Array(T);let ant=null;
+export function ataques(x,hop=128,n=1024){if(hop==256){const r=ataques(x,-256,n),d=k=>{const a=r[k],o=new Float32Array(a.length*2);for(let i=0;i<a.length;i++){o[2*i]=a[i];o[2*i+1]=.5*(a[i]+(a[i+1]||0))}return o};return{env:d('env'),low:d('low'),hi:d('hi'),fr:r.fr*2,T:r.T*2}}hop=Math.abs(hop);const F=criarFFT(n),w=hann(n),h=n/2,m=new Float32Array(h+1),T=Math.floor(x.length/hop),B=[[1,7],[7,40],[40,140],[140,h]],env=new Float32Array(T),low=new Float32Array(T),hi=new Float32Array(T);let ant=null;
   const cel=[];for(let b=1;b<h;){const p=Math.max(1,Math.round(b*.06));cel.push([b,Math.min(h,b+p)]);b+=p}
   for(let t=0;t<T;t++){F(x,t*hop-n/2,w,m);const v=new Float32Array(cel.length);cel.forEach(([a,b],k)=>{let s=0;for(let i=a;i<b;i++)s+=m[i];v[k]=Math.log1p(40*s/(b-a))});
     if(ant){let e=0,l=0,q=0;for(let k=0;k<v.length;k++){const d=v[k]-ant[0][k];if(d>0){e+=d;const f=cel[k][0]*SR/n;if(f<140)l+=d;if(f>1500)q+=d}}env[t]=e;low[t]=l;hi[t]=q}
@@ -39,7 +42,7 @@ function grade(bt,env,fr){if(bt.length<8)return null;const w=bt.map(t=>.2+Math.m
   {const[,p,a]=best;fora=bt.filter(t=>{const x=(t-a)/p;return Math.abs(x-Math.round(x))*p>.05}).length/bt.length}
   return{per:best[1],a:best[2],fora,nota:best[0]/(env.length/fr)}}
 // ---------- cromas por batida ----------
-function cromas(x,bt,fmin,fmax){const n=8192,hop=2048,F=criarFFT(n),w=hann(n),m=new Float32Array(n/2+1),T=Math.ceil(x.length/hop),C=[];const mapa=[];for(let i=1;i<=n/2;i++){const f=i*SR/n;if(f<fmin||f>fmax)continue;const p=69+12*Math.log2(f/440),r=Math.round(p);mapa.push([i,((r%12)+12)%12,Math.exp(-.5*((p-r)/.22)**2)/Math.sqrt(f/fmin)])}
+export function cromas(x,bt,fmin,fmax){const n=8192,hop=2048,F=criarFFT(n),w=hann(n),m=new Float32Array(n/2+1),T=Math.ceil(x.length/hop),C=[];const mapa=[];for(let i=1;i<=n/2;i++){const f=i*SR/n;if(f<fmin||f>fmax)continue;const p=69+12*Math.log2(f/440),r=Math.round(p);mapa.push([i,((r%12)+12)%12,Math.exp(-.5*((p-r)/.22)**2)/Math.sqrt(f/fmin)])}
   for(let t=0;t<T;t++){F(x,t*hop-n/2,w,m);const c=new Float32Array(12);for(const[i,k,g]of mapa)if(m[i]>m[i-1]&&m[i]>=m[i+1]||m[i]>.6*Math.max(m[i-1],m[i+1]))c[k]+=Math.sqrt(m[i])*g;C.push(c)}
   return bt.map((t,i)=>{const f=bt[i+1]??t+.6,a=Math.round((t+.06)*SR/hop),b=Math.max(a+1,Math.round((f-.02)*SR/hop)),o=new Float32Array(12);for(let j=a;j<b;j++)if(C[j])for(let k=0;k<12;k++)o[k]+=C[j][k];const s=Math.hypot(...o)||1;return{c:o.map(v=>v/s),e:s/(b-a)}})}
 // ---------- acordes ----------
@@ -54,8 +57,8 @@ const KS=[[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],[6.33,2.
 function acharTom(H,B,ac){const c=new Float32Array(12);H.forEach((h,i)=>{for(let k=0;k<12;k++)c[k]+=h.c[k]+(B?.5*B[i].c[k]:0)});const md=c.reduce((a,b)=>a+b)/12;let best=null;const cont={};ac.forEach(a=>{const k=a.r*2+a.m;cont[k]=(cont[k]||0)+1});const T=ac.length;
   for(let r=0;r<12;r++)for(const m of[0,1]){const q=KS[m],mq=q.reduce((a,b)=>a+b)/12;let s=0,x=0,y=0;for(let k=0;k<12;k++){const a=c[(k+r)%12]-md,b=q[k]-mq;s+=a*b;x+=a*a;y+=b*b}let n=s/Math.sqrt(x*y);let d=0;for(const k in cont){const o={r:k>>1,m:k&1};if(diat(o,{r,m}))d+=cont[k]/T}n=.45*n+d+.25*((cont[r*2+m]||0)/T);const ult=ac[ac.length-3];if(ult&&ult.r==r&&ult.m==m)n+=.08;if(!best||n>best.n)best={r,m,n}}return best}
 // ---------- seções ----------
-function energia(x,bt){return bt.map((t,i)=>{const f=bt[i+1]??t+.6;let s=0,n=0;for(let j=t*SR|0;j<f*SR;j+=3){const v=x[j]||0;s+=v*v;n++}return Math.sqrt(s/(n||1))})}
-function dividir(V,lam=1){const n=V.length,d=V[0].length,S=[new Float64Array(d)],Q=[0];V.forEach((v,i)=>{const s=S[i].slice();let q=0;v.forEach((x,k)=>{s[k]+=x;q+=x*x});S.push(s);Q.push(Q[i]+q)});
+export function energia(x,bt){return bt.map((t,i)=>{const f=bt[i+1]??t+.6;let s=0,n=0;for(let j=t*SR|0;j<f*SR;j+=3){const v=x[j]||0;s+=v*v;n++}return Math.sqrt(s/(n||1))})}
+export function dividir(V,lam=1){const n=V.length,d=V[0].length,S=[new Float64Array(d)],Q=[0];V.forEach((v,i)=>{const s=S[i].slice();let q=0;v.forEach((x,k)=>{s[k]+=x;q+=x*x});S.push(s);Q.push(Q[i]+q)});
   const cu=(a,b)=>{let q=Q[b]-Q[a],m=b-a,s=0;for(let k=0;k<d;k++){const x=S[b][k]-S[a][k];s+=x*x}return q-s/m};const C=new Float64Array(n+1).fill(1e18),P=new Int32Array(n+1);C[0]=0;
   for(let j=1;j<=n;j++)for(let l=1;l<=Math.min(16,j);l++){const pen=lam*(1+(l%4==0?(l==12?.25:0):l%2==0?.55:1.1)+(l<4?.9:0)+(l>8?.25:0));const c=C[j-l]+cu(j-l,j)+pen;if(c<C[j]){C[j]=c;P[j]=j-l}}
   const o=[];let j=n;while(j>0){o.push(P[j]);j=P[j]}return o.reverse()}

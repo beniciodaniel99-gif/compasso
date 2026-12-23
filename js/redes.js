@@ -8,7 +8,7 @@ export class Nucleo{
   f32(p,n){return new Float32Array(this.mem.buffer,p,n)}
 }
 const ceil8=n=>(n+7)&~7;
-class Rede{
+export class Rede{
   constructor(n,fonte){this.n=n;this.f=n.f;this.fonte=fonte}
   // tensor cru em fp32, provisório
   cru(nome){const t=this.fonte(nome),n=this.n,p=n.aloc(t.length);if(t instanceof Uint16Array){const q=n.aloc(Math.ceil(t.length/2));new Uint16Array(n.mem.buffer,q,t.length).set(t);this.f.f16to32(p,q,t.length)}else n.f32(p,t.length).set(t);return p}

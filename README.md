@@ -1,6 +1,6 @@
 # Compasso
 
-Separa uma música em faixas e toca ao vivo com click, guia falada, pads e repertório. Roda no navegador, sem conta, e as músicas não saem do aparelho.
+Separa uma música em faixas, acha BPM, tom, acordes e seções, e toca ao vivo com click, guia falada, pads e repertório. Roda no navegador, sem conta, e as músicas não saem do aparelho.
 
 **Abrir o app: https://beniciodaniel99-gif.github.io/compasso/**
 
@@ -10,12 +10,12 @@ Separa uma música em faixas e toca ao vivo com click, guia falada, pads e reper
 - **Android:** abra no Chrome e, no menu de três pontos, escolha "Instalar app".
 - **iPhone:** abra no Safari, toque em Compartilhar e em "Adicionar à Tela de Início". Importe as músicas depois disso, já dentro do app instalado.
 
-Depois de instalar, abra uma vez com internet e espere um minuto. Em Ajustes, "Instalar e compartilhar", aparece "Pronto para abrir sem internet".
+Na primeira vez, deixe o app aberto com internet. Em Ajustes, "Instalar e compartilhar", aparecem dois avisos: "Pronto para abrir e tocar sem internet", em segundos, e "Pronto para separar e analisar músicas sem internet", depois que os motores (30 MB) terminam de baixar. Se a internet cair, o download continua de onde parou.
 
 ## Antes do primeiro culto
 
 1. Separe as músicas no computador, com calma, durante a semana.
-2. Ouça cada uma no Estúdio e confira o tempo 1, as seções e a guia.
+2. Ouça cada uma no Estúdio e confira o BPM, o tempo 1, os acordes, as seções e a guia.
 3. Desligue o Wi-Fi e toque o repertório inteiro uma vez.
 4. Em Ajustes, salve uma cópia de tudo e guarde fora do computador.
 
