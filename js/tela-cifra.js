@@ -1,6 +1,6 @@
 // Compasso — a cifra: vem de um PDF ou de um texto, é ligada à gravação e anda com a música no Estúdio e no Palco.
 import{app,enfileirar,cancelar,tarefas,salvarMusica,salvarCfg,comOrdem}from'./estado.js';import{Trab}from'./motor.js';import{motor as motorDe}from'./motores.js';import{Cancelado,emTempo}from'./processar.js';
-import{SR,transpor,grade,cor,id,rotulo}from'./musica.js';import{$,$$,ic,esc,janela,avisar,menu,perguntar}from'./ui.js';import{palco}from'./tela-palco.js';import*as bd from'./dados.js';
+import{SR,transpor,grade,cor,id,rotulo,marcaGrade}from'./musica.js';import{$,$$,ic,esc,janela,avisar,menu,perguntar}from'./ui.js';import{palco}from'./tela-palco.js';import*as bd from'./dados.js';
 import{interpretarTexto,interpretarPDF,tomDe}from'./cifra.js';import{mistura,naLinha,difTom,limpar}from'./alinhar.js';
 export const CLUBE=t=>'https://www.cifraclub.com.br/?q='+encodeURIComponent(t);
 const ehPDF=f=>/\.pdf$/i.test(f.name||'')||f.type=='application/pdf',/* linha que alguém canta: nem título, nem recado, nem só acordes */cantada=l=>l.s==null&&!l.n&&limpar(l.l).t.length>2,seg=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
@@ -47,9 +47,10 @@ export function ligarCifra(m,zero){if(!m.faixas.length)return null;/* só click 
         // a voz é escutada uma vez só por música
         if(canta()&&fx.length&&!aviso&&!await ouvida()){let ab=null;diz('Carregando o motor de letra',0);try{ab=await motorDe('letra',p=>diz('Carregando o motor de letra',p*.12))}catch(e){aviso=e.message}cx();
           if(ab){const t0=performance.now();novo('Escutando a letra',.12,.96);await w.pede({t:'ouvir',chave:m.id,vozes:fx,n:m.n,modelo:ab.slice(0)});cx();app.cfg.velLetra=(performance.now()-t0)/1e3/(m.n/SR);salvarCfg()}}
-        if(!w)novo('Ligando a cifra à música',.96,1);diz('Ligando a cifra à música',.97);const r=await w.pede({t:'ligar',chave:m.id,cifra:{linhas:c.linhas,tomE:escrita(c)},x:{...batidas(m),tom:m.tom,acordes:paraBat(m,c.ouv),solto:!!m.semTempo}});cx();
+        if(!w)novo('Ligando a cifra à música',.96,1);diz('Ligando a cifra à música',.97);const gk=marcaGrade(m),r=await w.pede({t:'ligar',chave:m.id,cifra:{linhas:c.linhas,tomE:escrita(c)},x:{...batidas(m),tom:m.tom,acordes:paraBat(m,c.ouv),solto:!!m.semTempo}});cx();
         // a cifra foi trocada enquanto esta era ligada: vale a nova
         if(alvo(m)!==c){if(!nova.has(m)&&m.cifra.s)return m.cifra;continue}
+        /* o BPM mudou no meio: as batidas desta resposta são de outra grade. Liga de novo, com a que vale agora */if(marcaGrade(m)!=gk)continue;
         const mao=daMao(c),era=m.cifra;Object.assign(c,{vez:r.vez,s:r.s,modo:r.modo,achou:r.achou,bate:r.bate,semis:r.semis,faltam:r.faltam,partes:r.partes,outra:r.outra||0,fora:r.fora?1:0,mudo:r.mudo?1:0,parte:r.parte?1:0,semMotor:aviso});
         if(mao.length){c.vez=comMarcas(r.vez,mao);c.faltam=semLinha(c,c.vez);c.bate=mistura({linhas:c.linhas,vez:c.vez,semis:c.semis,tomE:escrita(c)},{...batidas(m),tom:m.tom,acordes:paraBat(m,c.ouv)}).bate;if(r.s=='X'){c.s='?';c.modo='mao';c.outra=0}}
         /* só o texto mudou, e a ligação de antes existe: as linhas ficam onde estavam */if(c.s=='X'&&antes.get(c)?.length&&era){Object.assign(c,{vez:antes.get(c),s:'?',modo:'antes',outra:0,semis:era.semis||0,partes:era.partes||[]});c.faltam=semLinha(c,c.vez)}

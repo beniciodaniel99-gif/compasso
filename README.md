@@ -9,6 +9,7 @@ Separa uma música em faixas, acha BPM, tom, acordes e seções, e toca ao vivo 
 - **Separa** a música em voz, bateria, baixo e outros, no próprio aparelho.
 - **Divide** a voz principal do coral, e duas guitarras, teclados ou efeitos quando a gravação os põe em lugares diferentes. O app escuta antes e diz se vale a pena.
 - **Liga a cifra à música.** Salve a cifra em PDF (no Cifra Club: Imprimir, Salvar como PDF) e escolha o arquivo na aba Cifra do Estúdio. O app escuta a voz, acha onde cada linha é cantada e põe cada acorde na batida.
+- **Acerta o BPM** do jeito que você preferir: escreva o número ou bata junto com a música, e o click acompanha a gravação. Um medley fica com um BPM em cada trecho.
 - **Toca ao vivo** com click, guia falada, pads, repetição, salto entre seções, troca de tom e a cifra andando com a música.
 
 ## Instalar
@@ -22,7 +23,7 @@ Na primeira vez, deixe o app aberto com internet. Em Ajustes, "Instalar e compar
 ## Antes do primeiro culto
 
 1. Separe as músicas no computador, com calma, durante a semana.
-2. Ouça cada uma no Estúdio e confira o BPM, o tempo 1, os acordes, as seções e a guia.
+2. Ouça cada uma no Estúdio com o click ligado e confira o BPM, o tempo 1, os acordes, as seções e a guia. Se o click não bater com a música, toque no BPM, no alto da tela, e corrija.
 3. Desligue o Wi-Fi e toque o repertório inteiro uma vez.
 4. Em Ajustes, salve uma cópia de tudo e guarde fora do computador.
 

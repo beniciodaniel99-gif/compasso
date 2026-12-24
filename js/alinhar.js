@@ -12,12 +12,13 @@ const FN=/\b(the|and|you|your|is|of|my|we|with|for|are|all|will|from|this|that|h
 // LP: {T, d}, o que o ouvido escutou em cada quadro de 20 ms. linhas: [{t, ini}] (ini: a linha abre uma parte).
 // Caminho mais provável pelas letras da cifra: dentro da linha é só para a frente; no fim dela, segue para a próxima ou salta para qualquer outra (repetição).
 // Entre as linhas pode haver silêncio, solo ou alguém cantando o que não está na cifra
-export function acharLinhas(LP,linhas,{salto=7,multa=6,piso=2.5,pausa=.015,de=0}={}){const{T,d}=LP,L=linhas.length,le=[],li=[],I=[],Fm=[];linhas.forEach((x,l)=>{I.push(le.length);for(const c of x.t){le.push(IX[c]);li.push(l)}Fm.push(le.length-1)});const N=le.length;if(!N||!T)return[];
+// seguidas: as linhas já estão na ordem em que foram cantadas (sem saltos), e cada uma só pode começar dentro da janela dela, jan: [de, até] em quadros
+export function acharLinhas(LP,linhas,{salto=7,multa=6,piso=2.5,pausa=.015,de=0,seguidas=false}={}){const{T,d}=LP,L=linhas.length,le=[],li=[],I=[],Fm=[];linhas.forEach((x,l)=>{I.push(le.length);for(const c of x.t){le.push(IX[c]);li.push(l)}Fm.push(le.length-1)});const N=le.length;if(!N||!T)return[];
   const lt=Uint8Array.from(le),lin=Uint16Array.from(li),tp=new Uint8Array(N);/* 2: abre a linha; 1: letra igual à anterior, que precisa de um silêncio no meio */for(let s=0;s<N;s++)tp[s]=s==0||lin[s]!=lin[s-1]?2:lt[s]==lt[s-1]?1:0;
-  let A=new Float32Array(N).fill(-1e9),B=new Float32Array(N).fill(-1e9),nA=new Float32Array(N),nB=new Float32Array(N);const W=new Float32Array(L).fill(-salto),nW=new Float32Array(L),pW=new Int32Array(T*L),pS=new Uint8Array(T*N);W[de]=0;const cu=linhas.map(x=>x.ini?salto*.8:salto);
+  let A=new Float32Array(N).fill(-1e9),B=new Float32Array(N).fill(-1e9),nA=new Float32Array(N),nB=new Float32Array(N);const W=new Float32Array(L).fill(-salto),nW=new Float32Array(L),pW=new Int32Array(T*L),pS=new Uint8Array(T*N);W[de]=0;const cu=linhas.map(x=>seguidas?1e9:x.ini?salto*.8:salto);
   for(let t=0;t<T;t++){const o=t*NL,bl=Math.max(d[o],d[o+1]);let mx=-1e9;for(let c=2;c<NL;c++)if(d[o+c]>mx)mx=d[o+c];const pi=Math.max(mx,bl)-piso,g=Math.max(bl,mx-multa),q=t*N;
     // pS: 2 bits de onde veio A (0 fica, 1 da letra anterior, 2 do silêncio depois dela, 3 da espera) e 1 bit de onde veio B
-    for(let s=0;s<N;s++){let v=A[s],k=0;const z=tp[s];if(z==2){const w=W[lin[s]];if(w>v){v=w;k=3}}else{if(!z&&A[s-1]>v){v=A[s-1];k=1}if(B[s-1]>v){v=B[s-1];k=2}}const e=d[o+lt[s]];nA[s]=v+(e>pi?e:pi);/* esperar muito no meio de uma linha custa: o canto não para meio minuto entre duas palavras */if(A[s]>B[s]){nB[s]=A[s]+bl-pausa;pS[q+s]=k|4}else{nB[s]=B[s]+bl-pausa;pS[q+s]=k}}
+    for(let s=0;s<N;s++){let v=A[s],k=0;const z=tp[s];if(z==2){const j=linhas[lin[s]].jan,w=j&&(t<j[0]||t>j[1])?-1e9:W[lin[s]];if(w>v){v=w;k=3}}else{if(!z&&A[s-1]>v){v=A[s-1];k=1}if(B[s-1]>v){v=B[s-1];k=2}}const e=d[o+lt[s]];nA[s]=v+(e>pi?e:pi);/* esperar muito no meio de uma linha custa: o canto não para meio minuto entre duas palavras */if(A[s]>B[s]){nB[s]=A[s]+bl-pausa;pS[q+s]=k|4}else{nB[s]=B[s]+bl-pausa;pS[q+s]=k}}
     // fim de cada linha: o número da linha e um bit que diz se ela acabou em letra ou em silêncio
     let bj=0,bv=-1e9;for(let l=0;l<L;l++){const a=A[Fm[l]],b=B[Fm[l]],f=a>b?a:b;if(f>bv){bv=f;bj=l*2+(a>b?1:0)}}
     for(let l=0;l<L;l++){let v=W[l],k=-1;/* -1: já estava esperando */const s=bv-cu[l];if(s>v){v=s;k=bj}if(l){const a=A[Fm[l-1]],b=B[Fm[l-1]],f=a>b?a:b;if(f>v){v=f;k=(l-1)*2+(a>b?1:0)}}nW[l]=v+g;pW[t*L+l]=k}
@@ -83,7 +84,7 @@ export function ligar(c,x){/* playback, ou faixa de voz só com sobra da banda: 
   if(fora||achou<.34||oc.length<2){modo='acorde';const r=porAcordes(L,inf,sec,X,W,esc,canto,LP&&letras>24);if(!r)return nada();oc=r.oc;sm=r.s}
   else{// tom: o deslocamento em que os acordes da cifra mais concordam com os ouvidos, no lugar em que a letra os põe
     let bv=-1e9;for(let s=0;s<12;s++){let v=s===esc?1.5:0;for(const o of oc)for(const[p,nm]of inf[o.i].ac){const t=horaDe(o,inf[o.i],p);if(t.e==null)continue;const b=Math.round(bat(t.e));for(const d of[0,1])if(det[b+d])v+=conc(W(nm,s),det[b+d])/2}if(v>bv){bv=v;sm=s}}
-    oc=preencher(oc,{L,inf,sec,cant,toca,X,W,sm,bat,canto})}
+    /* cifra de um pedaço só da música: não há ordem a seguir no resto, e vale só o que o ouvido pegou */const cs=cobre<.7?null:costurar({LP,L,inf,sec,cant,toca,W,sm,...noPasso(X,x,bat)},x.op);oc=cs?cs.o:preencher(oc,{L,inf,sec,cant,toca,X,W,sm,bat,canto})}
   // todos os acordes da música, na ordem em que são tocados
   const tk=[];for(const o of oc){o.k=tk.length;inf[o.i].ac.forEach(([p,nm],j)=>{const h=o.b?{e:o.b[j],p:.12}:o.a==null?{e:null,p:0}:horaDe(o,inf[o.i],p),e=h.e==null?null:o.b?h.e:bat(h.e);tk.push({w:W(nm,sm),nm,e,p:h.p,o,j,...(o.lo!=null?{lo:o.lo,hi:o.hi}:{})})})}
   const r=encaixar(tk,X);if(r)tk.forEach((t,i)=>t.b=r.b[i]);
@@ -91,10 +92,16 @@ export function ligar(c,x){/* playback, ou faixa de voz só com sobra da banda: 
   const seg=b=>x.bt[Math.max(0,Math.min(n-1,b))],hora=tk.map((t,i)=>{let a=i,z=i;while(a&&tk[a-1].b==t.b)a--;while(tk[z+1]?.b==t.b)z++;const d=(seg(t.b+1)-seg(t.b))||.5;return seg(t.b)+d*(i-a)/(z-a+1)});
   // sem andamento confiável não há batida em que encaixar: vale a hora em que a letra é cantada
   if(x.solto)tk.forEach((t,i)=>{if(t.e!=null){const b=Math.max(0,Math.min(n-2,Math.floor(t.e)));hora[i]=x.bt[b]+(t.e-b)*(x.bt[b+1]-x.bt[b])}});
-  const ar=v=>Math.round(v*100)/100,vez=[];let zAnt=0;for(const o of oc){const m=inf[o.i].ac.length,h=hora.slice(o.k,o.k+m);let t=o.a==null?h[0]:m&&(inf[o.i].ac[0][0]<=(inf[o.i].of[0]??0)+1)?Math.min(o.a,h[0]):o.a;if(t==null)continue;t=Math.max(t,Math.min(zAnt,o.a??zAnt));zAnt=o.z??h[m-1]??t;/* linha da cifra, começo, hora de cada acorde, 1 se vale conferir, fim */vez.push([o.i,ar(t),h.map(ar),o.a==null||o.c<-1.9?1:0,ar(Math.max(t,o.z??0,h[m-1]??0))])}
-  vez.sort((a,b)=>a[1]-b[1]);const r2=mistura({linhas:L,vez,semis:sm,tomE:c.tomE},x),bate=r2.bate,ouvidas=new Set(oc.map(o=>o.i)),faltam=C.filter(i=>!ouvidas.has(i)),fr=letras?1-faltam.reduce((s,i)=>s+inf[i].t.length,0)/letras:1;
+  // linha posta só pela ordem e pelos acordes: vale conferir quando eles não batem com o que se ouve ali
+  const firme=o=>{const m=inf[o.i].ac.length;if(!m||modo!='letra')return false;let s=0,q=0;for(let k=o.k;k<o.k+m;k++)for(let b=tk[k].b,z=Math.min(n,tk[k+1]?.b??b+comp,b+comp*4);b<z;b++){q++;if(conc(tk[k].w,det[b])>-.02)s++}return q>0&&s>=q*.75};
+  const ar=v=>Math.round(v*100)/100,vez=[];let tAnt=0,zAnt=0;for(const o of oc){const f=inf[o.i],m=f.ac.length,h=hora.slice(o.k,o.k+m);let t;
+    /* linha que o ouvido não pegou: começa um pouco antes do primeiro acorde, se há letra antes dele */if(o.a==null&&h[0]==null){if(o.lo==null)continue;t=Math.max(tAnt,zAnt,x.bt[Math.min(n-1,o.lo+1)]);o.z=Math.max(t,x.bt[Math.min(n-1,o.hi)])}
+    else if(o.a==null){const p=f.ac[0][0]-(f.of[0]??f.ac[0][0]);t=Math.max(h[0]-(cant(o.i)?Math.min(1.5,Math.max(0,p)*.08):0),Math.min(zAnt,h[0]),tAnt)}
+    else{t=m&&f.ac[0][0]<=(f.of[0]??0)+1?Math.min(o.a,h[0]):o.a;t=Math.max(t,Math.min(zAnt,o.a),tAnt)}
+    tAnt=t+.01;zAnt=o.z??h[m-1]??t;/* linha da cifra, começo, hora de cada acorde, 1 se vale conferir, fim */vez.push([o.i,ar(t),h.map(ar),(o.a==null?!firme(o):o.c<-1.9)?1:0,ar(Math.max(t,o.z??0,h[m-1]??0))])}
+  vez.sort((a,b)=>a[1]-b[1]);const r2=mistura({linhas:L,vez,semis:sm,tomE:c.tomE},x),bate=r2.bate,ouvidas=new Set(vez.map(v=>v[0])),faltam=C.filter(i=>!ouvidas.has(i)),/* conta como achada a linha que o ouvido pegou, ela ou outra de texto igual */certo=new Set(oc.filter(o=>modo!='letra'||o.a!=null).map(o=>inf[o.i].t)),fr=letras?C.reduce((s,i)=>s+(ouvidas.has(i)&&certo.has(inf[i].t)?inf[i].t.length:0),0)/letras:1;
   const s=modo=='letra'?fr>=.65&&bate>=.55?'V':'?':bate>=.72?'?':'X';if(s=='X')return nada({bate});
-  return{s,modo,fora,mudo,parte:modo=='letra'&&cobre<.5,vez,acordes:r2.acordes,semis:sm,bate,achou:fr,faltam,partes:partesDe(L,sec,comT,vez,tk,{off,comp,bat,bt:x.bt})}}
+  return{s,modo,fora,mudo,parte:modo=='letra'&&cobre<.7,vez,acordes:r2.acordes,semis:sm,bate,achou:fr,faltam,partes:partesDe(L,sec,comT,vez,tk,{off,comp,bat,bt:x.bt})}}
 // acordes da música, no tom da gravação, a partir das linhas já ligadas. Onde a cifra não diz nada (um solo longo, por exemplo), fica o que o app ouviu.
 // Devolve também em que parte do tempo os dois concordam
 export function mistura({linhas,vez,semis,tomE},x){const{det,nome,bat}=mapa(x),{off,comp}=x,n=x.bt.length,tk=[];for(const[i,,h]of vez)(linhas[i].a||[]).forEach(([,nm],j)=>{if(h[j]!=null)tk.push({nm,x:bat(h[j]),w:gira(notasDe(nm),semis)})});tk.sort((a,b)=>a.x-b.x);
@@ -109,6 +116,51 @@ export function mistura({linhas,vez,semis,tomE},x){const{det,nome,bat}=mapa(x),{
   return{acordes:ac,bate:tot?cer/tot:0}}
 // segundo em que a letra diz que o acorde entra, e quanto confiar nisso
 function horaDe(o,f,p){const k=f.of.findIndex(i=>i>=p);if(!o.q||!f.of.length)return{e:null,p:0};if(k<0)return{e:o.z+.12*(p-f.of[f.of.length-1]),p:.12};if(k==0&&p<f.of[0]-1)return{e:o.a-.12*(f.of[0]-p),p:.2};return{e:o.q[k]/50,p:1}}
+// ---------- a ordem em que as linhas foram cantadas ----------
+// Cada linha, sozinha, em todos os lugares em que pode ter sido cantada. Para cada batida em que o primeiro acorde dela cairia: quanto as letras ouvidas sustentam isso, e de quando a quando.
+// linhas: [{t, k, pre}]: o texto, a letra em que o primeiro acorde entra (-1: depois da última) e quantos segundos ele cai antes da letra
+function lugares(LP,linhas,fb,n,{outra=1.1,piso=2.5,pausa=.015}={}){const{T,d}=LP,L=linhas.length,le=[],I=[],Fm=[];linhas.forEach(x=>{I.push(le.length);for(const c of x.t)le.push(IX[c]);Fm.push(le.length-1)});const N=le.length,lt=Uint8Array.from(le),tp=new Uint8Array(N),ma=new Uint8Array(N);I.forEach((a,l)=>{tp[a]=2;if(linhas[l].k>=0)ma[a+linhas[l].k]=1});for(let s=1;s<N;s++)if(!tp[s]&&lt[s]==lt[s-1])tp[s]=1;
+  const A=new Float32Array(N).fill(-1e9),B=new Float32Array(N).fill(-1e9),iA=new Int32Array(N),iB=new Int32Array(N),kA=new Int32Array(N),kB=new Int32Array(N),nota=new Float32Array(L*n).fill(-1e9),de=new Int32Array(L*n),ate=new Int32Array(L*n);
+  for(let t=0;t<T;t++){const o=t*NL,bl=Math.max(d[o],d[o+1]);let mx=-1e9;for(let c=2;c<NL;c++)if(d[o+c]>mx)mx=d[o+c];/* g: alguém cantando outra coisa. A linha só ganha dela onde as letras são mesmo as suas */const pi=Math.max(mx,bl)-piso,g=Math.max(bl,mx-outra),sb=bl-pausa-g;
+    // de trás para a frente: a letra anterior ainda guarda o valor do quadro de antes
+    for(let s=N-1;s>=0;s--){const a=A[s],b=B[s];let v=a,i=iA[s],k=kA[s];const z=tp[s];if(z==2){if(v<0){v=0;i=t;k=t}}else{if(!z&&A[s-1]>v){v=A[s-1];i=iA[s-1];k=kA[s-1]}if(B[s-1]>v){v=B[s-1];i=iB[s-1];k=kB[s-1]}if(ma[s]&&v!=a)k=t}
+      if(a>b){B[s]=a+sb;iB[s]=iA[s];kB[s]=kA[s]}else B[s]=b+sb;const e=d[o+lt[s]];A[s]=v+(e>pi?e:pi)-g;iA[s]=i;kA[s]=k}
+    for(let l=0;l<L;l++){const s=Fm[l],v=A[s];if(v<-8)continue;const x=linhas[l],b=Math.round(x.k<0?fb(t/50+x.pre):fb(kA[s]/50-x.pre));if(b<0||b>=n)continue;const j=l*n+b;if(v>nota[j]){nota[j]=v;de[j]=iA[s];ate[j]=t}}}
+  return{nota,de,ate}}
+// A ordem é procurada com batidas de 0,46 a 0,92 s. Com o BPM no dobro ou na metade, a grade é outra e a música é a mesma: a ordem não pode mudar.
+// volta: de batidas desta conta para as da grade da música, da primeira à última
+function noPasso(X,x,bat){const n=X.n,d=[];for(let i=1;i<n;i++)d.push(x.bt[i]-x.bt[i-1]);const per=d.sort((a,b)=>a-b)[d.length>>1]||.6;let k=1;if(per<.46)k=[2,3,4,6].find(q=>X.comp%q==0&&per*q>=.46)||2;
+  if(k>1){const i0=((x.off%k)+k)%k,m=Math.ceil((n-i0)/k),comp=X.comp%k?X.comp:X.comp/k,off=(x.off-i0)/k;return{X:{det:Array.from({length:m},(_,j)=>X.det[i0+j*k]),n:m,comp,pos:b=>(((b-off)%comp)+comp)%comp},bat:t=>(bat(t)-i0)/k,volta:(a,z)=>[a*k+i0,Math.min(n-1,z*k+i0+k-1)],per:per*k}}
+  if(per>.92){const m=n*2,comp=X.comp*2,off=x.off*2;return{X:{det:Array.from({length:m},(_,j)=>X.det[j>>1]),n:m,comp,pos:b=>(((b-off)%comp)+comp)%comp},bat:t=>bat(t)*2,volta:(a,z)=>[a>>1,z>>1],per:per/2}}return{X,bat,volta:(a,z)=>[a,z],per}}
+// Junta letras, acordes e a ordem da cifra: escolhe a sequência de linhas que melhor explica a música inteira, de batida em batida.
+// A linha seguinte da cifra não custa nada; saltar para outra custa. Uma linha que o ouvido não pegou pode entrar na ordem dela, se os acordes combinam e alguém canta ali
+function costurar({LP,L,inf,sec,cant,toca,X,W,sm,bat,volta,per},op={}){const P={salto:7,parte:5.5,surda:3,mudo:5,vazio:.15,abre:2,letra:1,fuga:3,fila:.5,voz:.1,vozl:.05,cred:.5,eco:-1.3,antes:.8,...op},n=X.n,U=L.map((_,i)=>i).filter(i=>cant(i)||toca(i)),M=U.length;if(M<2||n<8)return null;const ct=b=>{const p=X.pos(b);return p==0?0:X.comp%2==0&&p==X.comp/2?.25:.75};
+  const wu=U.map(i=>inf[i].ac.length?inf[i].ac.map(([,nm])=>W(nm,sm)):[null]),ini=U.map((i,u)=>!u||sec[i]!=sec[U[u-1]]),so=U.map(cant),nt=U.map(i=>inf[i].t.length),/* linha sem acorde escrito: as batidas em que a letra dela foi ouvida valem como explicadas, para não perder de uma linha só de acordes */sa=U.map((i,u)=>so[u]&&!inf[i].ac.length);
+  // linhas de texto igual dividem a mesma busca
+  const cl=new Map(),dl=[],qual=U.map((i,u)=>{if(!so[u])return-1;const f=inf[i],p=f.ac[0]?.[0],k=p==null?0:f.of.findIndex(x=>x>=p),x={t:f.t,k:p==null?0:k,pre:p==null?0:k<0?.12*(p-f.of[f.of.length-1]):k==0&&p<f.of[0]-1?.12*(f.of[0]-p):0},ch=x.t+'|'+x.k+'|'+x.pre.toFixed(2);if(!cl.has(ch)){cl.set(ch,dl.length);dl.push(x)}return cl.get(ch)});
+  const lg=dl.length?lugares(LP,dl,bat,n,P):null,S=new Float64Array(n+1),/* quanto de voz há em cada batida, mesmo quando as letras não saem nítidas */voz=new Float32Array(n);for(let t=0;t<LP.T;t++){const i=Math.floor(bat(t/50));if(i>=0&&i<n)voz[i]+=1-Math.exp(Math.max(LP.d[t*NL],LP.d[t*NL+1]))}for(let b=0;b<n;b++)S[b+1]=S[b]+voz[b];/* batidas até a próxima voz */const falta=new Float64Array(n+1).fill(1e3);for(let b=n-1;b>=0;b--)falta[b]=voz[b]>.5?0:falta[b+1]+1;
+  // nota da linha u com o primeiro acorde na batida b: a melhor de uma batida para cada lado. r: de qual delas veio (0: o ouvido não pegou)
+  const achou=(u,b)=>{let v=-1e9,r=0;for(const q of[0,-1,1]){const x=b+q;if(x<0||x>=n)continue;const w=P.letra*lg.nota[qual[u]*n+x]-(q?.8:0);if(w>v){v=w;r=q+2}}return[v,r]};
+  // livre: batidas sem dono entre o fim da letra de uma linha e a batida; precisa: quantas a letra da linha seguinte ocupa antes do primeiro acorde. Duas linhas não usam as mesmas letras ouvidas
+  const Q=13,livre=x=>Math.max(0,Math.min(Q-1,Math.floor(x+.4))),precisa=x=>Math.max(0,Math.min(Q-1,Math.ceil(x-.4))),V=(k=1,T=Float64Array,v=-1e9)=>U.map(()=>new T((n+1)*k).fill(v));
+  const Fo=V(),Fs=V(),Od=V(1,Int16Array,0),Sd=V(1,Int16Array,0),Or=V(1,Uint8Array,0),Of=V(1,Uint8Array,0),G=V(Q*2,Float64Array,0),Gp=V(Q*2,Int16Array,-3),E=V(Q*2,Float64Array,0),Ep=V(Q*2,Int16Array,-3);
+  // Fo: a linha u, ouvida, com o primeiro acorde em b; Fs: sem ter sido ouvida. G: o que vem depois da linha u a partir de b, com cada quantidade de batidas livres antes; o segundo valor é para quando u não foi ouvida, e aí saltar custa mais (a linha só entrou pela ordem da cifra, e a ordem se quebra logo depois), e outra sem ouvir também. Gp: -1 a seguinte, ouvida; -4 a seguinte, sem ouvir; -2 vazio; v >= 0 salto para v; -3 acabou. E: o mesmo, já no vazio
+  for(let b=n-1;b>=0;b--){const jv=new Float64Array(Q).fill(-1e9),ju=new Int16Array(Q).fill(-3);
+    for(let u=0;u<M;u++){const w=wu[u],m=w.length,D=Math.min(n-b,Math.max(24,m*8)),g=new Float64Array(m).fill(-1e9);g[0]=-ct(b);let va=-1e9,vs=-1e9,da=0,ds=0,r=0,nl=0,zb=0,fo=0;if(so[u]){[nl,r]=achou(u,b);if(r){const j=qual[u]*n+b+r-2;zb=bat(lg.ate[j]/50);fo=precisa(b-bat(lg.de[j]/50))}}
+      for(let x=b;x<b+D;x++){if(x>b)for(let j=m-1;j>0;j--){const q=g[j-1]-ct(x);if(q>g[j])g[j]=q}for(let j=0;j<m;j++)g[j]+=conc(w[j],X.det[x]);const e=x+1,c=g[m-1];if(c<-1e8)continue;
+        if(so[u]){if(r&&zb<=e+.6){const h=c+nl+(sa[u]?P.cred*Math.max(0,zb-b):0)+G[u][(e*Q+livre(e-zb))*2];if(h>va){va=h;da=e-b}}/* ninguém ouviu a linha: só entra onde há alguma voz, pesa mais se há pouca, e não começa muito antes dela *//* as batidas das pontas podem trazer voz das linhas vizinhas */const vz=S[e]-S[b];if((e-b<4?vz:S[e-1]-S[b+1])<Math.min(P.voz*(e-b)*per,P.vozl*nt[u]))continue;const s=c+G[u][(e*Q+livre(e-b-1))*2+1]-P.surda-Math.max(0,P.mudo-2.5*vz)-P.antes*Math.max(0,falta[b]-4);if(s>vs){vs=s;ds=e-b}}else{const k=c+G[u][(e*Q+livre(e-b))*2];if(k>va){va=k;da=e-b}}}
+      Fo[u][b]=va;Od[u][b]=da;Or[u][b]=r;Of[u][b]=fo;Fs[u][b]=vs;Sd[u][b]=ds;/* para chegar por um salto, a linha cantada precisa ter sido ouvida */const s=va-(ini[u]?P.parte:P.salto);for(let c=fo;c<Q;c++)if(s>jv[c]){jv[c]=s;ju[c]=u}}
+    for(let u=0;u<M;u++)for(let c=0;c<Q;c++)for(let h=0;h<2;h++){let v=jv[c]-h*P.fuga,q=ju[c];if(u+1<M){if(Of[u+1][b]<=c&&Fo[u+1][b]>v){v=Fo[u+1][b];q=-1}if(Fs[u+1][b]-h*P.fila>v){v=Fs[u+1][b]-h*P.fila;q=-4}}const e=E[u][((b+1)*Q+Math.min(Q-1,c+1))*2+h]-P.vazio,k=(b*Q+c)*2+h;if(e>v){E[u][k]=e;Ep[u][k]=-2}else{E[u][k]=v;Ep[u][k]=q}const z=E[u][k]-P.abre;if(z>v){v=z;q=-2}G[u][k]=v;Gp[u][k]=q}}
+  // começo: a primeira linha, ou qualquer outra, depois de um trecho vazio
+  let mv=-1e9,mb=0,mu=0,ms=0;for(let b=0;b<n;b++)for(let u=0;u<M;u++){const v=Fo[u][b]-(u?(ini[u]?P.parte:P.salto)*.7:0)-b*P.vazio;if(v>mv){mv=v;mb=b;mu=u;ms=0}if(!u&&Fs[0][b]-b*P.vazio>mv){mv=Fs[0][b]-b*P.vazio;mb=b;mu=0;ms=1}}
+  const o=[];let u=mu,b=mb,surda=ms?1:0;for(let volta=0;volta<3000&&b<n;volta++){const d=surda?Sd[u][b]:Od[u][b],r=surda?0:Or[u][b];if(!d)break;o.push({u,i:U[u],b,d,r});const e=b+d;if(e>=n)break;let c=livre(r?e-bat(lg.ate[qual[u]*n+b+r-2]/50):so[u]?d-1:d),q=Gp[u][(e*Q+c)*2+surda];b=e;if(q==-2){while(b<n&&Ep[u][(b*Q+c)*2+surda]==-2){b++;c=Math.min(Q-1,c+1)}if(b>=n)break;q=Ep[u][(b*Q+c)*2+surda]}if(q==-3)break;surda=q==-4?1:0;u=q>=0?q:u+1}
+  // a hora de cada letra, com as linhas ouvidas já em sequência
+  const H=o.filter(x=>so[x.u]&&x.r);H.forEach(x=>{const j=qual[x.u]*n+x.b+x.r-2;x.a=lg.de[j];x.z=lg.ate[j]});
+  if(H.length){const al=acharLinhas({T:Math.min(LP.T,H[H.length-1].z+76),d:LP.d},H.map(x=>({t:inf[x.i].t,jan:[x.a-75,x.a+75]})),{seguidas:true,multa:P.outra??1.1});for(const y of al)H[y.l].y=y}
+  // linha que entrou só pela ordem: agora que se sabe onde procurar, vale ouvir de novo, entre as duas vizinhas. Letra pouco nítida já diz a hora em que ela começa
+  const qd=b=>{let a=0,z=LP.T;while(a<z){const k=(a+z)>>1;if(bat(k/50)<b)a=k+1;else z=k}return a};
+  o.forEach((x,k)=>{if(x.y||!so[x.u])return;let a=qd(x.b-1),z=qd(x.b+x.d+.5);for(let j=k-1;j>=0;j--)if(o[j].y){a=Math.max(a,o[j].y.z+1);break}for(let j=k+1;j<o.length;j++)if(o[j].y){z=Math.min(z,o[j].y.a);break}if(z-a<20)return;const[y]=acharLinhas({T:z-a,d:LP.d.subarray(a*NL,z*NL)},[{t:inf[x.i].t}],{salto:0,multa:P.outra??1.1});if(y&&y.c>P.eco)x.y={...y,a:y.a+a,z:y.z+a,q:y.q.map(v=>v+a)}});
+  return{o:o.map(x=>{const[lo,hi]=volta(Math.max(0,x.b-1),Math.min(n-1,x.b+x.d-1));return x.y?{i:x.i,a:x.y.a/50,z:(x.y.z+1)/50,q:x.y.q,c:x.y.c}:{i:x.i,a:null,z:null,c:-9,lo,hi}}),nota:mv}}
 // entre duas linhas cantadas: introdução, passagem instrumental, repetição, linha que o ouvido não pegou. Fica o que melhor explica os acordes ouvidos
 function preencher(oc,{L,inf,sec,cant,toca,X,W,sm,bat,canto}){const o=[],N=L.length;const lista=(a,z,f)=>{const l=[];for(let i=a;i<z;i++)if(f(i))l.push(i);return l};
   // linhas só de acordes coladas a uma linha cantada: depois dela na mesma parte, até a próxima linha cantada, e antes dela

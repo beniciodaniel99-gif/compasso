@@ -5,7 +5,9 @@ class Deck{constructor(){this.zera()}
   zera(){this.fx=[];this.n=0;this.gr=null;this.rota=[];this.i=0;this.pos=0;this.toca=false;this.loop=0;this.salto=null;this.entraEm=null;this.xf=null;this.entra=XF;this.porta=0;this.portaAlvo=0;this.bi=0;this.fade=1;this.fadeAlvo=1;this.fadePasso=0;this.semClick=false;this.trans=null;this.disparou=false;this.faltas=0;this.falt=[];this.ver=0;this.cont=null;this.morre=false;this.acabou=false;this.ag=null}
   get seg(){return this.cont||this.rota[this.i]}
   // próxima batida em ou depois de p
-  achaBatida(p){const b=this.gr.b;let a=0,z=b.length;while(a<z){const m=(a+z)>>1;if(b[m]<p)a=m+1;else z=m}this.bi=a}
+  // posição da batida k; na contagem, a dela, que pode ter outro andamento
+  bt(k){const c=this.cont;return c&&c.bs&&k>=c.bi&&k<c.bf?c.bs[k-c.bi]:this.gr.b[k]}
+  achaBatida(p){const b=this.gr.b,c=this.cont;if(c&&c.bs&&p<c.fim){let k=c.bi;while(k<c.bf&&c.bs[k-c.bi]<p)k++;this.bi=k;return}let a=0,z=b.length;while(a<z){const m=(a+z)>>1;if(b[m]<p)a=m+1;else z=m}this.bi=a}
 }
 class Motor extends AudioWorkletProcessor{
   constructor(){super();this.d=[new Deck(),new Deck()];this.at=0;this.vozes=[];this.click={};this.voz={};this.pc={};this.guia={liga:true,antes:2,nome:true,conta:true};
@@ -22,6 +24,8 @@ class Motor extends AudioWorkletProcessor{
     case'soltar':if(D.ver==m.ver)for(const i of m.l)for(const f of D.fx)delete f.b[i];break;
     case'fx':{const f=D.fx[m.k];if(f)Object.assign(f,m.v);break}
     case'rota':{const s=D.rota[D.i];D.rota=m.rota;if(m.i!=null)D.i=m.i;D.salto=null;break}
+    // mesma música e mesmo áudio, com outra grade de batidas: continua de onde está
+    case'grade':{this.calar(D);D.gr=m.gr;D.rota=m.rota;const i=m.rota.findIndex(r=>D.pos<r.fim-1);D.i=i<0?m.rota.length-1:i;D.cont=null;D.salto=null;D.loop=0;D.entraEm=null;D.disparou=false;D.achaBatida(D.pos);break}
     case'posicao':this.calar(D);D.xf=D.toca&&D.porta>0?{p:D.pos,r:XF}:null;D.pos=m.pos;D.i=m.i;D.cont=m.cont||null;D.entraEm=m.entra??null;D.entra=D.toca?0:XF;D.fade=D.fadeAlvo=1;D.semClick=false;D.morre=false;D.acabou=false;D.salto=null;D.disparou=false;D.achaBatida(D.pos);break;
     case'tocar':this.at=m.d;D.toca=true;D.portaAlvo=1;D.disparou=false;D.semClick=false;D.morre=false;if(m.fade0){D.fade=0;D.fadeAlvo=1;D.fadePasso=1/(m.fade0*sampleRate)}break;
     case'pausar':for(const x of this.d)x.portaAlvo=0;break;
@@ -61,11 +65,11 @@ class Motor extends AudioWorkletProcessor{
   // desiste da palavra marcada para a próxima batida: a música pulou, parou ou mudou de rumo
   calar(D){D.ag=null;this.vozes=this.vozes.filter(v=>v.ag!==D||v.soou)}
   // ---------- click e guia numa batida ----------
-  batida(D,k,off){const g=D.gr,f=g.f[k],s=D.seg;if(!s)return;const ct=s===D.cont;const sub=(g.b[k+1]??g.b[k])-g.b[k];
+  batida(D,k,off){const g=D.gr,f=g.f[k],s=D.seg;if(!s)return;const ct=s===D.cont;const sub=(D.bt(k+1)??D.bt(k))-D.bt(k);
     if(!D.semClick){const n=this.niv,m=n.mult;let v=f==1?n.ac:n.n;if(m==.5&&(g.comp%2?f!=1:f%2==0))v=0; /* compasso ímpar: só o tempo 1, para o click ficar regular */this.toca1(f==1?this.click.ac:this.click.n,off,v,'click');
       const q=[];if(g.terno){if(n.c||m==2)q.push([1/3,'c',n.c||n.n*.7],[2/3,'c',n.c||n.n*.7]);if(n.s)q.push([1/6,'s',n.s],[.5,'s',n.s],[5/6,'s',n.s])}else{if(m==2||n.c)q.push([.5,m==2?'n':'c',m==2?n.n:n.c]);if(n.s)q.push([.25,'s',n.s],[.75,'s',n.s])}
       for(const[x,t,v]of q)this.vozes.push({b:this.click[t]||this.click.n,p:-(off+Math.round(x*sub)),g:v,c:'click',fim:null,sub:D})}
-    const sem=!this.guia.liga||D.semClick,lim=this.limite(D)[0],prox=g.b[k+1],q=D.ag===k?null:!sem&&this.dizer(D,k);D.ag=null;if(q)this.toca1(this.voz[q[0]],off,q[1],'guia');if(sem||prox==null||D.salto&&D.salto.em!=null&&prox>=D.salto.em-.5)return;
+    const sem=!this.guia.liga||D.semClick,lim=this.limite(D)[0],prox=D.bt(k+1),q=D.ag===k?null:!sem&&this.dizer(D,k);D.ag=null;if(q)this.toca1(this.voz[q[0]],off,q[1],'guia');if(sem||prox==null||D.salto&&D.salto.em!=null&&prox>=D.salto.em-.5)return;
     // a palavra da próxima batida começa um pouco antes: é a sílaba forte, e não a consoante, que cai na batida
     let w=null;if(prox<lim-.5)w=this.dizer(D,k+1);else if(!D.salto&&!D.loop){/* primeira batida da seção que vem em seguida */const c=D.cont,R=D.rota;if(c){if(R[D.i].bi==k+1){D.cont=null;w=this.dizer(D,k+1);D.cont=c}}else if(R[D.i+1]&&R[D.i+1].bi==k+1){D.i++;w=this.dizer(D,k+1);D.i--}}const pc=w&&this.pc[w[0]]||0;if(pc>0&&pc<sub*.7){D.ag=k+1;this.toca1(this.voz[w[0]],off+Math.round(sub-pc),w[1],'guia',D)}}
   // o que a guia fala na batida k: [palavra, volume]
@@ -89,7 +93,7 @@ class Motor extends AudioWorkletProcessor{
       const m=Math.min(n-u,Math.max(0,Math.ceil(lim)));
       if(m>0){
         // batidas dentro do trecho
-        const b=D.gr.b;while(D.bi<b.length&&b[D.bi]<D.pos+m){if(b[D.bi]>=D.pos-.5&&(!s||b[D.bi]<F-.5))this.batida(D,D.bi,o+u+Math.max(0,Math.round(b[D.bi]-D.pos)));D.bi++}
+        const nb=D.gr.b.length;let b;while(D.bi<nb&&(b=D.bt(D.bi))<D.pos+m){if(b>=D.pos-.5&&(!s||b<F-.5))this.batida(D,D.bi,o+u+Math.max(0,Math.round(b-D.pos)));D.bi++}
         // portas e fades: ganho no início e no fim do trecho
         const g0=D.porta*this.curva(D.fade);if(D.porta!=D.portaAlvo){const p=m/220;D.porta=D.portaAlvo>D.porta?Math.min(1,D.porta+p):Math.max(0,D.porta-p)}
         if(D.fade!=D.fadeAlvo){const p=D.fadePasso*m;D.fade=D.fadeAlvo>D.fade?Math.min(D.fadeAlvo,D.fade+p):Math.max(D.fadeAlvo,D.fade-p);if(D.fade==D.fadeAlvo&&D.fade==0&&D.morre){D.toca=false}}

@@ -1,11 +1,13 @@
 // Compasso — trabalhador de estúdio: junta os pedaços separados, grava as faixas e analisa a música.
-import{Blocos,Gravador,Leitor}from'./nucleo-util.js';import{analisar}from'./analise.js';import{ler}from'./leitura.js';import{gerarDemo}from'./demo.js';import{gerarPad}from'./sons.js';
+import{Blocos,Gravador,Leitor}from'./nucleo-util.js';import{analisar}from'./analise.js';import{ler,trocas}from'./leitura.js';import{ataques}from'./analise.js';import{apertar}from'./andamento.js';import*as bd from'./dados.js';import{gerarDemo}from'./demo.js';import{gerarPad}from'./sons.js';
 let bl=null;const NOM={drums:'bateria',bass:'baixo',other:'outros',vocals:'voz',guitar:'guitarra',piano:'teclas'};
-let T=null,L=null;
+let T=null,L=null,LC=null;
 class Reduz{constructor(n){this.x=new Float32Array((n>>1)+4);this.r=[0,0];this.ant=0;this.k=0;this.res=null}
   // soma ao mono de 22 kHz já alinhado pela posição absoluta
   soma(E,D,p){for(let i=p&1;i<E.length;i+=2){const g=j=>j<0||j>=E.length?0:E[j]+D[j];this.x[(p+i)>>1]+=.25*g(i)+.125*(g(i-1)+g(i+1))}}}
 async function guarda(k,E,D){let g=T.g[k];if(!g)g=T.g[k]=new Gravador(bl,T.chave,k);const p=g.n;await g.poe(E,D);const a={bateria:'bateria',percussao:'bateria',loop:'bateria',baixo:'baixo',voz:'voz',coro:'voz',click:null,guia:null}[k.replace(/\d+$/,'')];if(a===null)return;const q=a||'harmonia';(T.a[q]??=new Reduz(T.n)).soma(E,D,p)}
+// o que a rede ouviu fica guardado com a música, um byte por quadro: o BPM digitado ou batido depois acha as batidas na hora
+async function guardaBatidas(chave,a,{B,D,S}){try{const f=a.bateria||(a.harmonia&&(a.baixo||a.voz)?mistura(a):null)||a.harmonia||a.baixo||a.voz;if(!chave||!f)return;const A=ataques(f,128);await bd.gravar('blocos',[chave,'batidas',0],{B:apertar(B),D:apertar(D),N:S?Uint8Array.from(trocas(S,B.length),v=>Math.round(Math.max(0,Math.min(1,v))*255)):null,e:Uint8Array.from(A.env,v=>Math.max(0,Math.min(255,Math.round(v*32)))),fr:A.fr})}catch(e){console.warn('batidas não guardadas:',e.message)}}
 // silêncio, ruído ou fala: sem andamento confiável, devolve uma grade simples para a pessoa ajustar
 // soma das faixas que tocam nota ou ritmo (sem click e guia), para as redes escutarem
 const mistura=a=>{const l=Object.values(a);if(!l.length)return null;const x=l[0].slice();for(const y of l.slice(1))for(let i=0;i<x.length&&i<y.length;i++)x[i]+=y[i];return x};
@@ -21,11 +23,13 @@ const M={
   async faixa(m){await guarda(m.k,m.E,m.D);return{}},
   async mistura(){const a={};for(const k in T.a)a[k]=T.a[k].x;const x=mistura(a);return{r:x,tr:x?[x.buffer]:[]}},
   async concluir(m){const f={};for(const k in T.g){f[k]=await T.g[k].fim()}const a={};for(const k in T.a)a[k]=T.a[k].x;let q={an:null,ouviu:false};
-    if(!m.semAnalise&&Object.keys(a).length)q=lerTudo(a,m.op||{},m.ouv,p=>postMessage({t:'progresso',p}));T=null;return{faixas:f,analise:q.an,ouviu:q.ouviu}},
+    if(!m.semAnalise&&Object.keys(a).length){q=lerTudo(a,m.op||{},m.ouv,p=>postMessage({t:'progresso',p}));if(m.ouv)await guardaBatidas(T.chave,a,m.ouv)}T=null;return{faixas:f,analise:q.an,ouviu:q.ouviu}},
   // lê do aparelho as faixas de uma música já importada; a análise vem depois, com o que as redes ouvirem
   async reler(m){bl??=await Blocos.criar();T=null;const a={};let v=0;for(const k of m.faixas){const q={bateria:'bateria',percussao:'bateria',loop:'bateria',baixo:'baixo',voz:'voz',coro:'voz',click:null,guia:null}[k.replace(/\d+$/,'')];v++;if(q===null)continue;const lt=new Leitor(bl,m.chave,k,m.n),r=(a[q||'harmonia']??=new Reduz(m.n));for(let p=0;p<m.n;p+=65536){const n=Math.min(65536,m.n-p),x=await lt.trecho(p,n),E=new Float32Array(n),D=new Float32Array(n);for(let i=0;i<n;i++){E[i]=x[2*i]/32768;D[i]=x[2*i+1]/32768}r.soma(E,D,p)}postMessage({t:'progresso',p:v/m.faixas.length})}
-    L={};for(const k in a)L[k]=a[k].x;const x=mistura(L);return{r:x,tr:x?[x.buffer]:[]}},
-  async reanalisar(m){const a=L;L=null;return a&&Object.keys(a).length?lerTudo(a,m.op||{},m.ouv,p=>postMessage({t:'progresso',p})):{an:null}},
+    L={};LC=m.chave;for(const k in a)L[k]=a[k].x;const x=mistura(L);return{r:x,tr:x?[x.buffer]:[]}},
+  async reanalisar(m){const a=L,c=LC;L=null;if(!a||!Object.keys(a).length)return{an:null};const r=lerTudo(a,m.op||{},m.ouv,p=>postMessage({t:'progresso',p}));if(m.ouv)await guardaBatidas(c,a,m.ouv);return r},
+  // música analisada por uma versão anterior: só as batidas foram ouvidas agora, para acertar o BPM à mão
+  async guardar(m){const a=L,c=LC;L=null;if(a)await guardaBatidas(c,a,m);return{}},
   async demo(){bl??=await Blocos.criar();const d=gerarDemo({},p=>postMessage({t:'progresso',p:p*.7}));T={chave:'demo',n:d.n,g:{},a:{}};let i=0;for(const k in d.faixas){await guarda(k,...d.faixas[k]);d.faixas[k]=null;postMessage({t:'progresso',p:.7+.04*++i})}const f={};for(const k in T.g)f[k]=await T.g[k].fim();T=null;
     // composição do próprio app: andamento, acordes e seções são conhecidos
     const q=60/d.bpm,bt=[];for(let i=0;d.inicio+i*q<d.dur;i++)bt.push(d.inicio+i*q);const ac=[];for(const c of d.acordes)if(ac[ac.length-1]?.nome!=c.nome)ac.push({b:c.compasso*d.comp,nome:c.nome});
