@@ -19,7 +19,8 @@ export class Leitor{
 }
 // recebe áudio em ordem e grava em blocos; calcula os picos para o desenho da onda
 export class Gravador{
-  constructor(blocos,chave,faixa){Object.assign(this,{blocos,chave,faixa});this.buf=new Int16Array(BL*2);this.u=0;this.i=0;this.n=0;this.picos=[];this.pk=0;this.pn=0;this.fila=[];this.soma=0}
+  // ini: amostra em que começa, múltipla do bloco, quando dois trabalhadores gravam partes da mesma faixa
+  constructor(blocos,chave,faixa,ini=0){Object.assign(this,{blocos,chave,faixa});this.buf=new Int16Array(BL*2);this.u=0;this.i=ini/BL;this.n=0;this.picos=[];this.pk=0;this.pn=ini%441;this.fila=[];this.soma=0}
   async poe(E,D,ini=0,fim=E.length){for(let k=ini;k<fim;k++){let a=E[k],b=D[k];a=a>1?1:a<-1?-1:a;b=b>1?1:b<-1?-1:b;const x=Math.round(a*32767),y=Math.round(b*32767);this.buf[this.u*2]=x;this.buf[this.u*2+1]=y;const t=Math.max(x<0?-x:x,y<0?-y:y);if(t>this.pk)this.pk=t;this.soma+=a*a;if(++this.pn==441){this.picos.push(Math.min(255,Math.round(Math.sqrt(this.pk/32767)*255)));this.pk=0;this.pn=0}if(++this.u==BL)this.descarga()}this.n+=fim-ini;if(this.fila.length>=8)await this.salva()}
   descarga(){const x=this.u==BL?this.buf:this.buf.subarray(0,this.u*2),z=this.blocos.fecha(x);if(z)this.fila.push([[this.chave,this.faixa,this.i],z]);this.i++;this.u=0}
   async salva(){const f=this.fila;this.fila=[];if(f.length)await bd.gravarVarios('blocos',f)}

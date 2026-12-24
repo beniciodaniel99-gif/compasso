@@ -15,7 +15,7 @@ const NOMES0=NOMES,NOTA={C:0,D:2,E:4,F:5,G:7,A:9,B:11};const LET='CDEFGAB',alt=(
 // tom: o da cifra recebida; com ele, os acidentes saem na escrita do tom novo
 export function transpor(ac,s,tom){if(!(s%12))return ac;let raiz=null;const NOMES=tom?escala({r:tom.r+s,m:tom.m}):NOMES0;return ac.replace(/(^|\/)([A-G])(#|b)?/g,(_,b,n,a)=>{const p=m12(alt(n,a)+s);if(!b){raiz=[n,NOMES[p]];return NOMES[p]}if(!raiz)return b+NOMES[p];const l=LET[(LET.indexOf(raiz[1][0])+LET.indexOf(n)-LET.indexOf(raiz[0])+7)%7],d=m12(p-NOTA[l]+6)-6;return b+(d==0?l:d==1?l+'#':d==-1?l+'b':NOMES[p])})}
 // aceita também a escrita brasileira (C7/9, G4/7) e N.C. para trecho sem acorde
-export const ehAcorde=t=>/^(N\.C\.|[A-G](#|b)?(m|maj|min|dim|aug|sus|add|[ºø°+\-M0-9()#b,])*(\/([A-G](#|b)?|[#b]?\d{1,2}[M+\-]?))*)$/.test(t);
+export const ehAcorde=t=>/^(N\.C\.|[A-G](#|b)?(m|maj|min|dim|aug|sus|add|\((add|omit|no|sus)?[#b\d\/,+\-M]+\)|[ºø°+\-M0-9()#b,])*(\/([A-G](#|b)?|[#b]?\d{1,2}[M+\-]?))*)$/.test(t);
 export const arrumaAcorde=t=>/^n\.?\s?c\.?$/i.test(t.trim())?'N.C.':t.trim().replace(/(^|\/)([a-g])/g,(_,a,b)=>a+b.toUpperCase());
 export const tempo=(s)=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
 export const compassoTxt=m=>m.terno?(m.comp==2?'6/8':m.comp==4?'12/8':m.comp==3?'9/8':m.comp*3+'/8'):m.comp+'/4';

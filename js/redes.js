@@ -145,9 +145,38 @@ export class HTDemucs6 extends Rede{
       const a=n.f32(o,N),b=n.f32(xt,L*12),r=new Float32Array(tam),e=this.env;for(let i=0;i<tam;i++)r[i]=a[i+3584]/e[i+3584]+b[i*12+s*2+ch];return r})});
     n.volta(this.base);P(1);return out}
 }
+// Voz principal e vozes de apoio: recebe a voz já separada e devolve só a principal; o resto é o coral.
+// UVR MDX-NET Karaoke, dos autores do Ultimate Vocal Remover (licença MIT), sobre a KUIELab-MDX-Net (Kim et al., 2021).
+export class VozPrincipal extends Rede{
+  // pedaço de 5,9 s (261120 amostras), 256 quadros; as beiradas de meia janela são descartadas
+  static SEG=261120;static NFFT=6144;static BORDA=3072;static GANHO=1.035;
+  constructor(n,fonte){super(n,fonte);const N=VozPrincipal.NFFT,f=this.f,v=(k,t)=>this.vet(k,t);f.fftg_init(N);this.win=this.matriz(1,N,(_,i)=>.5-.5*Math.cos(2*Math.PI*i/N));
+    const env=this.env=new Float32Array(N+255*1024),w=n.f32(this.win,N);for(let t=0;t<256;t++)for(let i=0;i<N;i++)env[t*1024+i]+=w[i]*w[i];
+    const w3=(nome,C)=>{const P=n.aloc(36*C*C),m=n.marca(),r=this.cru(nome+'.w'),t=n.aloc(C*C);f.wino_pesos(r,C,C,P,t);n.volta(m);return{P,b:v(nome+'.b')}},dob=(q,B)=>{const F=B/8;return{F,W1:this.emp(F,B,1,p=>{const r=this.cru(q+'.t1');f.pack3(p,r,F,1,1,0,1,0,B,F)}),W2:this.emp(B,F,1,p=>{const r=this.cru(q+'.t2');f.pack3(p,r,B,1,1,0,1,0,F,B)}),g1:v(q+'.g1'),b1:v(q+'.b1'),g2:v(q+'.g2'),b2:v(q+'.b2')}};
+    const bloco=(q,C,B)=>({C,B,c:[0,1,2].map(i=>w3(`${q}.c${i}`,C)),d:dob(q,B)}),D=[32,64,96,128,160,192];this.D=D;
+    this.ent={P:this.lin('ent.w',32,4),b:v('ent.b')};this.sai={P:this.lin('sai.w',4,32),b:v('sai.b')};
+    this.enc=D.slice(0,5).map((C,i)=>bloco('e'+i,C,2048>>i));this.meio=bloco('m',192,64);this.dec=[0,1,2,3,4].map(i=>bloco('d'+i,D[4-i],128<<i));
+    // núcleo 2x2: os pesos vêm [saída][entrada][tempo][frequência]
+    this.desc=[0,1,2,3,4].map(i=>{const Ci=D[i],Co=D[i+1];return{Ci,Co,P:this.emp(Co,4*Ci,1,p=>{const r=this.cru(`p${i}.w`);f.pack3(p,r,Co,Ci*4,4,1,1,0,Ci,4)}),b:v(`p${i}.b`)}});
+    this.sob=[0,1,2,3,4].map(i=>{const Ci=D[5-i],Co=D[4-i];return{Ci,Co,P:this.emp(4*Co,Ci,1,p=>{const r=this.cru(`s${i}.w`),q=n.aloc(4*Co*Ci),a=n.f32(r,4*Co*Ci),b=n.f32(q,4*Co*Ci);for(let c=0;c<Ci;c++)for(let o=0;o<Co;o++)for(let k=0;k<4;k++)b[(k*Co+o)*Ci+c]=a[(c*Co+o)*4+k];f.pack3(p,q,4*Co,Ci,1,0,1,0,Ci,1)}),g:v(`s${i}.g`),b:v(`s${i}.b`)}});
+    this.base=n.marca()}
+  // E, D: até SEG amostras de voz. Devolve [E, D] da voz principal
+  separar(E,Dr,prog){const n=this.n,f=this.f,{SEG,NFFT:N,BORDA:H}=VozPrincipal,T=256,F=2048;n.volta(this.base);const P=v=>prog&&prog(v);
+    // dois espaços por nível: as convoluções vão e voltam entre eles
+    const NV=[...this.enc,this.meio].map(({C,B},i)=>{const t=(T>>i)*B*C;return[n.aloc(t),n.aloc(t)]}),maxC=192,buf=n.aloc(Math.max(36*32*2*maxC,4*32*(2*2048+256)*1,...[...this.enc].map(e=>4*e.C*(2*e.B+e.d.F)),2048*4*64));
+    const tz=n.aloc(T*F*4);{const m=n.marca(),pad=n.aloc(SEG+N);[E,Dr].forEach((c,ch)=>{const a=n.f32(pad,SEG+N);a.fill(0);a.set(c.length>SEG?c.subarray(0,SEG):c,H);for(let i=1;i<=H;i++){a[H-i]=a[H+i];a[H+SEG-1+i]=a[H+SEG-1-i]}for(let t=0;t<T;t++)f.rfftg(pad+t*4096,this.win,tz+(t*F*4+ch*2)*4,4,F,1)});n.volta(m)}
+    f.gemm(T*F,tz,4,4,this.ent.P,32,this.ent.b,NV[0][0],32,0);f.relu(NV[0][0],T*F*32);
+    const roda=(b,i,[x,y])=>{const t=T>>i;f.wino(x,t,b.B,b.C,b.c[0].P,b.c[0].b,b.C,1,y,buf);f.wino(y,t,b.B,b.C,b.c[1].P,b.c[1].b,b.C,1,x,buf);f.wino(x,t,b.B,b.C,b.c[2].P,b.c[2].b,b.C,1,y,buf);const d=b.d;f.tdf(y,t,b.B,b.C,d.F,d.W1,d.g1,d.b1,d.W2,d.g2,d.b2,buf)};
+    let g=.02;const anda=q=>P(g+=q);
+    this.enc.forEach((b,i)=>{roda(b,i,NV[i]);const d=this.desc[i];f.desce2(NV[i][1],T>>i,b.B,d.Ci,d.P,d.b,d.Co,NV[i+1][0],buf);anda([.2,.12,.07,.05,.02][i])});roda(this.meio,5,NV[5]);
+    this.dec.forEach((b,k)=>{const i=4-k,s=this.sob[k],x=NV[i][0];f.sobe2(NV[i+1][1],T>>(i+1),b.B/2,s.Ci,s.P,s.g,s.b,s.Co,x,buf);f.mult(x,NV[i][1],(T>>i)*b.B*b.C);roda(b,i,NV[i]);anda([.02,.05,.07,.12,.2][k])});
+    f.gemm(T*F,NV[0][1],32,32,this.sai.P,4,this.sai.b,tz,4,0);
+    const m=n.marca(),o=n.aloc(SEG+N),tam=Math.min(E.length,SEG),r=[0,1].map(ch=>{f.zero(o,SEG+N);for(let t=0;t<T;t++)f.irfftg(tz+(t*F*4+ch*2)*4,4,F,this.win,1/N,o+t*4096);const a=n.f32(o,SEG+N),y=new Float32Array(tam);for(let i=0;i<tam;i++)y[i]=a[i+H]/this.env[i+H]*VozPrincipal.GANHO;return y});n.volta(m);P(1);return r}
+}
 // lê os pesos direto do arquivo oficial da Meta (.th é um zip sem compressão)
 export function fonteTH(ab,mapa){const d=new DataView(ab),N=ab.byteLength;let e=N-22;while(d.getUint32(e,true)!=0x06054b50)e--;
   let c=d.getUint32(e+16,true),q=d.getUint16(e+10,true);const pos={},td=new TextDecoder();
   while(q--){const nl=d.getUint16(c+28,true),xl=d.getUint16(c+30,true),cl=d.getUint16(c+32,true),lo=d.getUint32(c+42,true),nome=td.decode(new Uint8Array(ab,c+46,nl));pos[nome.split('/').pop()]=lo+30+d.getUint16(lo+26,true)+d.getUint16(lo+28,true);c+=46+nl+xl+cl}
   return k=>{const[arq,off,tam]=mapa[k];const p=pos[arq]+off*2;return p%2?new Uint16Array(ab.slice(p,p+tam*2)):new Uint16Array(ab,p,tam)}}
-export function fontePacote(ab){const hl=new DataView(ab).getUint32(4,true),idx=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,8,hl)));return k=>new Uint16Array(ab,8+hl+idx[k][0],idx[k][1])}
+// pacote do app: números em 16 bits ou, quando o índice traz a escala, em 8 bits [início, tamanho, início da escala, quantas, passo]
+export function fontePacote(ab){const hl=new DataView(ab).getUint32(4,true),idx=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,8,hl))),o=8+hl;return k=>{const[a,n,e,q,p]=idx[k];if(e==null)return new Uint16Array(ab,o+a,n);const v=new Int8Array(ab,o+a,n),s=new Float32Array(ab.slice(o+e,o+e+q*4)),r=new Float32Array(n);if(p==1)for(let i=0;i<n;i++)r[i]=v[i]*s[i%q];else for(let i=0,j=0;i<n;j++){const c=s[j%q],z=Math.min(n,i+p);for(;i<z;i++)r[i]=v[i]*c}return r}}

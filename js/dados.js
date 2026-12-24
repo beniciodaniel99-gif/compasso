@@ -19,8 +19,8 @@ function fim(t){return new Promise((s,n)=>{t.oncomplete=()=>s();t.onerror=()=>n(
 // apaga todos os blocos de áudio cuja chave começa com 'prefixo'
 export async function apagarBlocos(chave){await abrir();if(mem){for(const k of[...mem.blocos.keys()])if(k.startsWith(chave+'|'))mem.blocos.delete(k);return}
   const t=bd.transaction('blocos','readwrite');t.objectStore('blocos').delete(IDBKeyRange.bound([chave],[chave,[]]));return fim(t)}
-// apaga blocos que não pertencem a nenhuma música (sobra de uma separação interrompida pelo fechamento da aba)
-export async function limparOrfaos(vale){await abrir();if(mem)return 0;const lixo=[];await new Promise((s,n)=>{const c=bd.transaction('blocos').objectStore('blocos').openKeyCursor();c.onerror=()=>n(c.error);c.onsuccess=()=>{const k=c.result;if(!k)return s();const q=k.key[0];if(!vale.has(q))lixo.push(q);k.continue([q,[]])}});for(const q of lixo)await apagarBlocos(q);return lixo.length}
+// apaga blocos sem dono: sobra de uma separação ou divisão interrompida pelo fechamento da aba. vale: chave → faixas que existem
+export async function limparOrfaos(vale){await abrir();if(mem)return 0;const lixo=[];await new Promise((s,n)=>{const c=bd.transaction('blocos').objectStore('blocos').openKeyCursor();c.onerror=()=>n(c.error);c.onsuccess=()=>{const k=c.result;if(!k)return s();const[q,f]=k.key,v=vale.get(q);if(v===undefined){lixo.push([q]);k.continue([q,[]])}else{if(v&&!v.has(f))lixo.push([q,f]);k.continue([q,f,[]])}}});for(const[q,f]of lixo)await(f===undefined?apagarBlocos(q):apagarFaixa(q,f));return lixo.length}
 export async function apagarFaixa(chave,faixa){await abrir();if(mem){for(const k of[...mem.blocos.keys()])if(k.startsWith(chave+'|'+faixa+'|'))mem.blocos.delete(k);return}
   const t=bd.transaction('blocos','readwrite');t.objectStore('blocos').delete(IDBKeyRange.bound([chave,faixa],[chave,faixa,[]]));return fim(t)}
 export async function espaco(){try{const e=await navigator.storage.estimate();return{usado:e.usage||0,total:e.quota||0}}catch{return{usado:0,total:0}}}

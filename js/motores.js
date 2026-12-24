@@ -1,7 +1,7 @@
 // Compasso — motores de cálculo (os pesos das redes). Vêm em pedaços pequenos e cada um fica guardado no aparelho:
 // se a internet cair ou o app fechar no meio, o download continua de onde parou.
 import*as bd from'./dados.js';
-export const MOTORES={ouvido:{nome:'motor de análise',arq:'ouvido',n:3,tam:8858936,h:'f93f39c75cee33098564bcd67fcef90b18c6544f9989d98ef17215eeb9599916'},quatro:{nome:'motor de separação',arq:'scnet',n:7,tam:21180256,h:'cd77cd58728d34050dee550ce91244c866fddfe26d1191465954a4a90d1c2c00'}};
+export const MOTORES={ouvido:{nome:'motor de análise',arq:'ouvido',n:3,tam:8858936,h:'f93f39c75cee33098564bcd67fcef90b18c6544f9989d98ef17215eeb9599916'},quatro:{nome:'motor de separação',arq:'scnet',n:7,tam:21180256,h:'cd77cd58728d34050dee550ce91244c866fddfe26d1191465954a4a90d1c2c00'},coral:{nome:'motor de voz e coral',arq:'coral',n:3,tam:7483344,h:'91d0fe44828b8895b6c9aa34e44d4012d67750a752c42c558d1298fe7a363cfd'},letra:{nome:'motor de letra',arq:'letra',n:7,tam:20394004,h:'e3b489eb06811932f2f5ffff01a4ae83dcaae3349602518f68c7cfee08f76912'}};
 const mem={},indo={},ouv=new Set();
 export const aoBaixar=f=>{ouv.add(f);return()=>ouv.delete(f)};const avisa=()=>ouv.forEach(f=>f());
 const hex=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');

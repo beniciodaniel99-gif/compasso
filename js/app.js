@@ -1,6 +1,6 @@
 // Compasso — ponto de partida: abre os dados, monta o menu e troca de tela.
 import{app,carregarTudo,tarefas,aoMudarFila,cancelar,limpeza,gravarPendentes}from'./estado.js';import{$,ic,marca,icone,esc,avisar}from'./ui.js';import{soMemoria}from'./dados.js';import{tempo}from'./musica.js';
-import{telaBiblioteca}from'./tela-biblioteca.js';import{telaRepertorios}from'./tela-repertorio.js';import{telaEstudio}from'./tela-estudio.js';import{telaPalco,palco}from'./tela-palco.js';import{telaAjustes}from'./tela-ajustes.js';import{ligarControles}from'./controle.js';import{oferecerTodos}from'./exportar.js';import{receberArquivos}from'./importar.js';import{adiantar,comPena}from'./motores.js';
+import{telaBiblioteca}from'./tela-biblioteca.js';import{telaRepertorios}from'./tela-repertorio.js';import{telaEstudio}from'./tela-estudio.js';import{telaPalco,palco}from'./tela-palco.js';import{telaAjustes}from'./tela-ajustes.js';import{ligarControles}from'./controle.js';import{oferecerTodos}from'./exportar.js';import{receberArquivos}from'./importar.js';import{adiantar,comPena}from'./motores.js';import{vigiar}from'./troca.js';
 const TELAS={biblioteca:['Biblioteca','bib',telaBiblioteca],repertorios:['Repertórios','rep',telaRepertorios],estudio:['Estúdio','est',telaEstudio],palco:['Palco','palco',telaPalco],ajustes:['Ajustes','aj',telaAjustes]};
 let sair=null;
 export function ir(tela,par={}){if(sair){try{sair()}catch(e){console.error(e)}}sair=null;app.tela=tela;app.par=par;document.body.dataset.tela=tela;const t=$('#tela');document.body.append($('#fila'));t.scrollTop=0;t.innerHTML='';for(const b of document.querySelectorAll('nav.lado button'))b.toggleAttribute('aria-current',0),b.dataset.ir==tela?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');sair=TELAS[tela][2](t,par)||null;pintaFila();if(tela!='palco'&&app.prontos.length)setTimeout(()=>{if(app.tela!='palco'&&!document.querySelector('dialog'))oferecerTodos(app.prontos.splice(0))},150);try{if(location.hash.slice(1)!=tela)history.replaceState(null,'','#'+tela)}catch{}}
@@ -35,5 +35,7 @@ addEventListener('unhandledrejection',e=>{if(e.reason?.avisado)e.preventDefault(
   addEventListener('pagehide',gravarPendentes);document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden')gravarPendentes()});
   // pede confirmação antes de fechar com música tocando ou separação em andamento
   addEventListener('beforeunload',e=>{if(palco.tocando||tarefas().length){e.preventDefault();e.returnValue=''}});setTimeout(()=>limpeza().catch(()=>{}),4000);
+  // divisão que ficou pronta e esperava a música parar quando a página foi fechada
+  vigiar();
   // duas abas gravariam uma por cima da outra
   navigator.locks?.request('compasso-aba',{ifAvailable:true},l=>{if(l)return new Promise(()=>{});avisar('O Compasso já está aberto em outra janela. Use uma só, para não perder mudanças.',1)}).catch(()=>{});const h=location.hash.slice(1);ir(TELAS[h]&&h!='estudio'?h:'biblioteca');if(soMemoria)avisar('Este navegador não deixou guardar dados: o que você importar some ao fechar.',1);window.compasso=app;document.body.dataset.pronto=1})();
