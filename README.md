@@ -11,9 +11,10 @@ Separa uma música em faixas, acha BPM, tom, acordes e seções, e toca ao vivo 
 - **Liga a cifra à música.** Salve a cifra em PDF (no Cifra Club: Imprimir, Salvar como PDF) e escolha o arquivo na aba Cifra do Estúdio. O app escuta a voz, acha onde cada linha é cantada e põe cada acorde na batida. O tom escrito na cifra passa a ser o tom da música: se a gravação soa em outro, ela é tocada no da cifra, e um toque desfaz.
 - **Troca o tom e o BPM** sem espera: a música já toca no tom novo com o primeiro trecho pronto, e o resto é preparado enquanto ela anda.
 - **Acerta o BPM** do jeito que você preferir: escreva o número ou bata junto com a música, e o click acompanha a gravação. Um medley fica com um BPM em cada trecho.
-- **Corta em mini trechos.** Um refrão vira Refrão A e B, para pular, repetir e mudar a ordem. Numa faixa, a lâmina corta e cala só um pedaço.
+- **Corta em mini trechos, no ponto exato em que você clica.** Um refrão vira Refrão A e B, para pular, repetir e mudar a ordem, sem o click perder o passo. Numa faixa, a lâmina corta e cala só um pedaço.
 - **Manda para a equipe** um arquivo leve com som, seções, cifra e volumes, que abre no Compasso de quem recebe.
-- **Toca ao vivo** com click, guia falada, pads, repetição, salto entre seções e a cifra andando com a música.
+- **Liga duas músicas com um pad.** A primeira acaba, o pad segura o tom dela e passa para o da próxima, que só começa no play.
+- **Toca ao vivo** com click, guia falada, repetição, salto entre seções, a cifra andando com a música e um pad de três notas (primeira, terça e quinta), cada uma com volume e altura próprios.
 
 ## Instalar
 

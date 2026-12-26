@@ -54,7 +54,7 @@ export function blocoBpm(A,m,E){const e=de(m);e.E=E;let k=0,toques=[],modo=false
     const[t,b]=recado();st.textContent=t;ac.innerHTML=(b||[]).map(([a,n,v])=>`<button class="bt" data-b="${a}" ${v!=null?`data-v="${v}"`:''}>${n}</button>`).join('');ac.hidden=!b;textoPad()};
   // ---------- fazer ----------
   const acerta=async(pede,i=k)=>{const dur=m.n/SR;
-    if(m.soClick){const v=pede.bpm;if(!v)return;/* sem gravação, os compassos ficam e a duração muda */m.n=Math.round(m.n*m.bpm/v);if(m.fim)m.fim=Math.round(m.fim*m.bpm/v);m.t0=m.t0*m.bpm/v;m.bpm=v;e.rec.clear();return avisa(m,E)}
+    if(m.soClick){const v=pede.bpm;if(!v)return;/* sem gravação, os compassos ficam e a duração muda */m.n=Math.round(m.n*m.bpm/v);if(m.fim)m.fim=Math.round(m.fim*m.bpm/v);m.t0=m.t0*m.bpm/v;for(const s of m.secoes)if(s.pos!=null)s.pos=Math.round(s.pos*m.bpm/v);m.bpm=v;e.rec.clear();return avisa(m,E)}
     const at=await batidasDe(m),g=gradeDe(m),antes=e.pend.get(i),ref=antes?.ref||{bpm:g.ritmo[i].bpm,uns:uns(g,i)},r=acertar(at,g,dur,i,{...pede,ref});if(!r)return erro('Escreva um número entre 30 e 300.');
     porGrade(m,r);m.semTempo=false;e.pend.delete(i);const u={r,pede},falta=!at&&!pede.exato&&m.faixas.length>0;e.rec.set(i,u);k=e.k=i;e.s=E.cur();
     // primeira vez nesta música: a grade fixa já vale, e o app ouve as batidas para o click não se afastar da gravação

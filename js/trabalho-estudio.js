@@ -1,5 +1,5 @@
 // Compasso — trabalhador de estúdio: junta os pedaços separados, grava as faixas e analisa a música.
-import{Blocos,Gravador,Leitor}from'./nucleo-util.js';import{analisar}from'./analise.js';import{ler,trocas}from'./leitura.js';import{ataques}from'./analise.js';import{apertar}from'./andamento.js';import*as bd from'./dados.js';import{gerarDemo}from'./demo.js';import{gerarPad}from'./sons.js';
+import{Blocos,Gravador,Leitor}from'./nucleo-util.js';import{analisar}from'./analise.js';import{ler,trocas}from'./leitura.js';import{ataques}from'./analise.js';import{apertar}from'./andamento.js';import*as bd from'./dados.js';import{gerarDemo}from'./demo.js';
 let bl=null;const NOM={drums:'bateria',bass:'baixo',other:'outros',vocals:'voz',guitar:'guitarra',piano:'teclas'};
 let T=null,L=null,LC=null;
 class Reduz{constructor(n){this.x=new Float32Array((n>>1)+4);this.r=[0,0];this.ant=0;this.k=0;this.res=null}
@@ -34,7 +34,6 @@ const M={
     // composição do próprio app: andamento, acordes e seções são conhecidos
     const q=60/d.bpm,bt=[];for(let i=0;d.inicio+i*q<d.dur;i++)bt.push(d.inicio+i*q);const ac=[];for(const c of d.acordes)if(ac[ac.length-1]?.nome!=c.nome)ac.push({b:c.compasso*d.comp,nome:c.nome});
     return{faixas:f,roteiro:d.secoes,analise:{bpm:d.bpm,fixa:true,batidas:bt,um:0,comp:d.comp,terno:false,tom:{r:2,m:0},acordes:ac,secoes:[],confianca:1}}},
-  async pad(m){const[E,D]=gerarPad(m.raiz,m.tipo);return{r:{E,D},tr:[E.buffer,D.buffer]}},
   async cancelar(){T=L=null;return{}}
 };
 async function junta({i,r,E,D}){const S=T.seg,P=T.passo,ov=S-P,n=E.length,ult=i==T.tot-1,f={};

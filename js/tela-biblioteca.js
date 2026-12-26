@@ -14,7 +14,7 @@ export function telaBiblioteca(t){let q='',ult='';const visita=N.estado=='visita
   t.onkeydown=e=>{if((e.key=='Enter'||e.key==' ')&&e.target.classList?.contains('mus')){e.preventDefault();app.ir('estudio',{id:e.target.dataset.id})}};
   return()=>{semFila();semNuvem();t.onclick=t.onkeydown=null}}
 // motivo para não apagar agora: a música está soando (ou é a próxima a entrar) ou uma cópia de segurança está lendo o áudio
-export const presa=(m,o='a música')=>{if(m.nv&&naOutra())return true;const x=palco.tocando&&(palco.mus===m||palco.itens[palco.i+1]?.m==m.id&&palco.item.trans!='parar')?`“${m.titulo}” está tocando ou é a próxima a entrar no Palco. Pause antes de apagar ${o}.`:tarefas().some(t=>t.copia)?'Espere a cópia de segurança terminar para apagar.':'';if(x)avisar(x,1);return!!x};
+export const presa=(m,o='a música')=>{if(m.nv&&naOutra())return true;const x=palco.tocando&&(palco.mus===m||palco.itens[palco.i+1]?.m==m.id&&!['parar','pad'].includes(palco.item.trans))?`“${m.titulo}” está tocando ou é a próxima a entrar no Palco. Pause antes de apagar ${o}.`:tarefas().some(t=>t.copia)?'Espere a cópia de segurança terminar para apagar.':'';if(x)avisar(x,1);return!!x};
 // a mesma música neste aparelho e na biblioteca compartilhada, com diferenças: só a pessoa sabe qual é a boa
 const duvidas=()=>{const l=[...N.duvida.keys()].map(p=>{const[c,k]=p.split('/');return c=='musicas'?musica(k)?.titulo:app.reps.find(r=>r.id==k)?.nome}).filter(Boolean);return`${esc(l.length>1?`“${l[0]}” e mais ${l.length-1}`:`“${l[0]}”`)} ${l.length>1?'estão diferentes':'está diferente'} neste aparelho e na biblioteca compartilhada.`};
 // a biblioteca da equipe está neste aparelho, mas parou de receber novidades: a pessoa saiu da conta, ou a ligação caiu

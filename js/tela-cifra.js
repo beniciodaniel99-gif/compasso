@@ -146,14 +146,16 @@ function editar(m,outra){const c=outra?null:m.cifra,j=janela(c?'Corrigir a cifra
 // ---------- Palco ----------
 // a música na ordem em que vai ser tocada: cada seção com as linhas dela; onde não há letra, os acordes por compasso
 export function montaPalco(m,mt){const c=m.cifra?.vez?.length?m.cifra:null,troca=c?trocador(m,mt.semis):n=>transpor(n,mt.semis,m.tom),tl=n=>transpor(transpor(n,mt.semis,m.tom),-(c?.capoV||0)),g=mt.gr,r=mt.r,E=[],h=[],SG=p=>p*r/SR,A=mt.acordes||[],C=mt.comp;/* acordes e compasso do que o motor carregou: a grade pode ter mudado no Estúdio com a música tocando */
+  // tempo 1 em ou depois de b, e em ou antes: um trecho cortado à mão pode começar no meio de um compasso
+  const sobe=b=>b+(C+1-g.f[b])%C,desce=b=>b-g.f[b]+1;
   // compassos de b0 a b1, quatro por fileira
-  const comp=(k,b0,b1)=>{const o=[];let ant='';for(let b=b0;b<b1-.5;b+=C){const l=[];for(let q=b;q<b+C;q++){const a=A.find(a=>a.b==q-g.o);if(a)l.push([q,a.nome])}if(b==b0&&!l.some(x=>x[0]==b)){let u=null;for(const a of A){if(a.b>b-g.o)break;u=a}if(u)l.unshift([b,u.nome])}o.push(l.length?l.map(([q,n])=>`<b data-q="${q}">${esc(tl(n))}</b>`).join(''):`<b class="ig" data-q="${b}">%</b>`)}for(let i=0;i<o.length;i+=4){E.push({k,b0:b0+i*C,t:SG(g.b[b0+i*C]),n:h.length});h.push(`<div class="cb" data-e="${E.length-1}">${o.slice(i,i+4).map(x=>`<span>${x}</span>`).join('')}</div>`)}};
+  const comp=(k,b0,b1)=>{const o=[],I=[];for(let b=b0;b<b1-.5;b=sobe(b+1)){I.push(b);const l=[],z=sobe(b+1);for(let q=b;q<(mt.rota[k].ult?z:Math.min(b1,z));q++){const a=A.find(a=>a.b==q-g.o);if(a)l.push([q,a.nome])}if(b==b0&&!l.some(x=>x[0]==b)){let u=null;for(const a of A){if(a.b>b-g.o)break;u=a}if(u)l.unshift([b,u.nome])}o.push(l.length?l.map(([q,n])=>`<b data-q="${q}">${esc(tl(n))}</b>`).join(''):`<b class="ig" data-q="${b}">%</b>`)}for(let i=0;i<o.length;i+=4){E.push({k,b0:I[i],t:SG(g.b[I[i]]),n:h.length});h.push(`<div class="cb" data-e="${E.length-1}">${o.slice(i,i+4).map(x=>`<span>${x}</span>`).join('')}</div>`)}};
   const bat=p=>{let a=0,z=g.b.length;while(a<z){const q=(a+z)>>1;if(g.b[q]<=p)a=q+1;else z=q}return a-1};
   mt.rota.forEach((s,k)=>{const a=SG(s.ini),z=SG(s.fim);const cola=s.parte&&mt.rota[k-1]?.cab==s.cab;h.push(`<h3 data-k="${k}"${cola?' class="sub"':''} style="--c:${cor(s)}"><span>${esc(cola?s.curto:s.nome)}</span></h3>`);if(!c)return comp(k,s.bi,s.bf);
     // a linha pertence à seção em que cai a primeira batida forte dela, e não à palavra que entra antes
     const V=c.vez.filter(([,t,x])=>{const q=x[0]!=null&&x[0]>=t&&x[0]-t<2.5?x[0]:t+.25;return q>=a-.12&&q<z-.12});if(!V.length)return comp(k,s.bi,s.bf);
-    const b1=Math.max(s.bi,bat(V[0][1]*SR/r)),n1=Math.floor((b1-s.bi)/C);if(n1>=2)comp(k,s.bi,s.bi+n1*C);
-    V.forEach(([i,t,x,q,f],u)=>{E.push({k,t,h:x,f,n:h.length});h.push(`<div class="cf" data-e="${E.length-1}">${linhaHTML(c.linhas[i],troca)}</div>`);/* pausa longa até a próxima linha: mostra os acordes tocados ali */const pr=V[u+1]?.[1]??z,p0=bat(Math.max(f||t,x[x.length-1]||0)*SR/r),b0=s.bi+Math.ceil((p0+1-s.bi)/C)*C,bz=Math.min(s.bf,s.bi+Math.floor((bat(pr*SR/r)-s.bi+.5)/C)*C);if(bz-b0>=C*2)comp(k,b0,bz)})});
+    const b1=desce(Math.max(s.bi,bat(V[0][1]*SR/r)));if(b1-s.bi>=2*C)comp(k,s.bi,b1);
+    V.forEach(([i,t,x,q,f],u)=>{E.push({k,t,h:x,f,n:h.length});h.push(`<div class="cf" data-e="${E.length-1}">${linhaHTML(c.linhas[i],troca)}</div>`);/* pausa longa até a próxima linha: mostra os acordes tocados ali */const pr=V[u+1]?.[1]??z,p0=bat(Math.max(f||t,x[x.length-1]||0)*SR/r),b0=sobe(Math.max(s.bi,p0+1)),bz=Math.min(s.bf,desce(bat(pr*SR/r)));if(bz-b0>=C*2)comp(k,b0,bz)})});
   return{html:h.join(''),E,solta:null}}
 // cifra que ainda não foi ligada: aparece inteira, para rolar com a mão
 const folha=(m,mt)=>{const t=trocador(m,mt.semis);return m.cifra.linhas.map(l=>l.s!=null?`<h3><span>${esc(l.s)}</span></h3>`:`<div class="cf">${linhaHTML(l,t)}</div>`).join('')};
