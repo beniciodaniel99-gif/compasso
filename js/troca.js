@@ -1,14 +1,14 @@
 // Compasso — troca de faixas depois de dividir ou juntar.
 // As partes novas ficam prontas antes, também nos outros tons e andamentos que alguém usa, e só entram quando a música não está soando.
 // Até lá ficam guardadas com a música (m.troca): recarregar a página não perde o trabalho, e a fila segue livre para outras tarefas.
-import{app,tarefas,enfileirar,salvarMusica,salvarRep,versoesEmUso,emPreparo}from'./estado.js';import{Trab}from'./motor.js';import{palco}from'./tela-palco.js';import{apagarFaixa,apagarBlocos}from'./dados.js';
-import{rotulo}from'./musica.js';import{avisar}from'./ui.js';import{Cancelado}from'./processar.js';import{trocaNoHistorico}from'./tela-estudio.js';
+import{app,tarefas,enfileirar,salvarMusica,salvarRep,versoesEmUso,emPreparo}from'./estado.js';import{fazerVersao}from'./preparo.js';import{palco}from'./tela-palco.js';import{apagarFaixa,apagarBlocos}from'./dados.js';
+import{rotulo,pedacosDeTodas}from'./musica.js';import{avisar}from'./ui.js';import{Cancelado}from'./processar.js';import{trocaNoHistorico}from'./tela-estudio.js';
 const RITMO=/^(bateria|percussao|loop)/,indo=new WeakSet();
 // a percussão em outro tom é a mesma da gravação: só outro andamento pede uma versão dela
 export const precisa=(id,v)=>Math.abs(v.r-1)>=1e-4||!RITMO.test(id);
 // faz as faixas novas nas versões L: [[chave, {semis, r}]]
 export async function emVersoes(m,novas,L,diz,sinal){for(const[i,[c,v]]of L.entries()){const fx=novas.filter(f=>precisa(f.id,v)).map(f=>({id:f.id,chave:m.id}));if(!fx.length)continue;
-    const w=new Trab('./trabalho-tom.js',p=>diz((i+p)/L.length));sinal.aoCancelar=()=>w.mata();try{await w.pede({n:m.n,faixas:fx,semis:v.semis,razao:v.r,chaveNova:c})}finally{w.mata()}if(sinal.fim)throw new Cancelado('cancelado')}}
+    await fazerVersao({n:m.n,faixas:fx,semis:v.semis,razao:v.r,chave:c,sinal,prog:p=>diz((i+p)/L.length)});if(sinal.fim)throw new Cancelado('cancelado')}}
 // versões prontas e em uso, fora a da gravação
 export const versoesDe=m=>[...versoesEmUso(m)].filter(([c])=>c!=m.id&&m.vars?.[c]);
 export async function apagaPartes(m,novas,vs){for(const c of[m.id,...vs])for(const f of novas)await apagarFaixa(c,f.id).catch(()=>{})}
@@ -18,7 +18,7 @@ const mexendo=m=>{if(app.tela!='estudio'||app.ultEst!=m.id)return false;if(docum
 // uma cópia de segurança está sendo restaurada por cima desta música
 const restaurando=m=>tarefas().some(t=>t.restaura?.has(m.id));
 // a música soa agora, vai soar já, é a próxima do Palco, está sendo marcada à mão, ou outra tarefa lê as faixas dela
-const ocupada=m=>{const mo=app.motor;return restaurando(m)||mexendo(m)||mo?.vai?.m===m&&performance.now()-mo.vai.t<2500||!!mo?.st?.d.some((x,k)=>x.toca&&mo.mt[k]?.musica===m)||palco.tocando&&palco.itens[palco.i+1]?.m==m.id||app.marcando===m||tarefas().some(t=>t.copia||t.mus==m.id&&!t.div&&(t.via!='tom'||t.ini))};
+export const ocupada=m=>{const mo=app.motor;return restaurando(m)||mexendo(m)||mo?.vai?.m===m&&performance.now()-mo.vai.t<2500||!!mo?.st?.d.some((x,k)=>x.toca&&mo.mt[k]?.musica===m)||palco.tocando&&palco.itens[palco.i+1]?.m==m.id||app.marcando===m||tarefas().some(t=>t.copia||t.mus==m.id&&!t.div&&!t.vem&&(!/^(tom|agora|envio)$/.test(t.via)||t.ini))};
 // guarda a troca e tenta fazer na hora. Devolve true se já entrou
 export async function pedirTroca(m,q){m.troca=q;await salvarMusica(m,true);const foi=tentar(m);if(!foi)vigiar();return foi}
 let relogio=null;export function vigiar(){relogio??=setInterval(()=>{const l=app.musicas.filter(m=>m.troca);for(const m of l)tentar(m);if(!l.length){clearInterval(relogio);relogio=null}},600)}
@@ -40,11 +40,11 @@ const valores=l=>{const a=l.filter(f=>!f.mudo),p=l.map(f=>f.pan||0);return{g:Mat
 function aplicar(m,q){const sai=new Set(q.velhas),velhas=m.faixas.filter(f=>sai.has(f.id)),novas=q.novas;delete m.troca;
   // a faixa que seria dividida foi apagada nesse meio-tempo
   if(velhas.length!=sai.size){salvarMusica(m,true);apagaPartes(m,novas,q.vars);return false}
-  for(const f of novas)Object.assign(f,valores(velhas));const ids=novas.map(f=>f.id),fica=new Set(q.vars),fora=Object.keys(m.vars||{}).filter(c=>!fica.has(c)),L=m.faixas.filter(f=>!sai.has(f.id)),conf=[];L.splice(m.faixas.indexOf(velhas[0]),0,...novas);m.faixas=L;for(const c of fora)delete m.vars[c];if(velhas.length>1&&algumas(velhas,f=>f.mudo))conf.push('no Estúdio');
+  const ped=pedacosDeTodas(velhas);for(const f of novas){Object.assign(f,valores(velhas));if(ped)f.ped=ped.map(x=>({...x}));else delete f.ped}const ids=novas.map(f=>f.id),fica=new Set(q.vars),fora=Object.keys(m.vars||{}).filter(c=>!fica.has(c)),L=m.faixas.filter(f=>!sai.has(f.id)),conf=[];L.splice(m.faixas.indexOf(velhas[0]),0,...novas);m.faixas=L;for(const c of fora)delete m.vars[c];if(velhas.length>1&&algumas(velhas,f=>f.mudo))conf.push('no Estúdio');
   const vistos=new Set(),mexe=(x,onde)=>{if(x.m!=m.id||!x.mix||vistos.has(x))return 0;vistos.add(x);const a=x.mix;x.mix=mixNovo(a,velhas,novas);if(velhas.length>1&&algumas(velhas,f=>a[f.id]?.mudo??f.mudo))conf.push(onde);return x.mix!==a};
   for(const r of app.reps){let v=0;for(const x of r.itens)v|=mexe(x,`“${r.nome}”`);if(v)salvarRep(r)}for(const x of app.filaPalco?.()||[])mexe(x,'no Palco');
   // faixas mudas numa seção: a parte segue a faixa inteira; a faixa inteira só fica muda se todas as partes estavam
-  const mudas=(s,junto)=>{if(!s.mudas?.some(k=>sai.has(k)))return;if(junto&&algumas(q.velhas,k=>s.mudas.includes(k)))junto.push(rotulo(s));const vale=velhas.length==1||q.velhas.every(k=>s.mudas.includes(k));s.mudas=[...s.mudas.filter(k=>!sai.has(k)),...vale?ids:[]]};for(const s of m.secoes)mudas(s,conf);trocaNoHistorico(m,l=>l.forEach(s=>mudas(s)));
+  const mudas=(s,junto)=>{if(!s.mudas?.some(k=>sai.has(k)))return;if(junto&&algumas(q.velhas,k=>s.mudas.includes(k)))junto.push(rotulo(s));const vale=velhas.length==1||q.velhas.every(k=>s.mudas.includes(k));s.mudas=[...s.mudas.filter(k=>!sai.has(k)),...vale?ids:[]]};for(const s of m.secoes)mudas(s,conf);trocaNoHistorico(m,l=>l.forEach(s=>mudas(s)),velhas,novas);
   palco.mudouMusica(m);limpando.set(m,limpa(m,q,fora,salvarMusica(m,true)));
   renovarLados(m);palco.avisa();
   if(app.tela=='estudio'&&app.ultEst==m.id){/* a tela volta igual: mesmo ponto, mesma aba, mesmo zoom, e o texto em que a pessoa estava */const e=document.activeElement,k=/^(INPUT|TEXTAREA)$/.test(e?.tagName)&&e.id,a=k&&e.selectionStart,z=k&&e.selectionEnd;app.ir('estudio',{id:m.id,...app.vistaEst?.()});if(k){const n=document.getElementById(k);n?.focus({preventScroll:true});try{a!=null&&n?.setSelectionRange(a,z)}catch{}}}

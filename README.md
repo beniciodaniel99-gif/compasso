@@ -8,9 +8,12 @@ Separa uma música em faixas, acha BPM, tom, acordes e seções, e toca ao vivo 
 
 - **Separa** a música em voz, bateria, baixo e outros, no próprio aparelho.
 - **Divide** a voz principal do coral, e duas guitarras, teclados ou efeitos quando a gravação os põe em lugares diferentes. O app escuta antes e diz se vale a pena.
-- **Liga a cifra à música.** Salve a cifra em PDF (no Cifra Club: Imprimir, Salvar como PDF) e escolha o arquivo na aba Cifra do Estúdio. O app escuta a voz, acha onde cada linha é cantada e põe cada acorde na batida.
+- **Liga a cifra à música.** Salve a cifra em PDF (no Cifra Club: Imprimir, Salvar como PDF) e escolha o arquivo na aba Cifra do Estúdio. O app escuta a voz, acha onde cada linha é cantada e põe cada acorde na batida. O tom escrito na cifra passa a ser o tom da música: se a gravação soa em outro, ela é tocada no da cifra, e um toque desfaz.
+- **Troca o tom e o BPM** sem espera: a música já toca no tom novo com o primeiro trecho pronto, e o resto é preparado enquanto ela anda.
 - **Acerta o BPM** do jeito que você preferir: escreva o número ou bata junto com a música, e o click acompanha a gravação. Um medley fica com um BPM em cada trecho.
-- **Toca ao vivo** com click, guia falada, pads, repetição, salto entre seções, troca de tom e a cifra andando com a música.
+- **Corta em mini trechos.** Um refrão vira Refrão A e B, para pular, repetir e mudar a ordem. Numa faixa, a lâmina corta e cala só um pedaço.
+- **Manda para a equipe** um arquivo leve com som, seções, cifra e volumes, que abre no Compasso de quem recebe.
+- **Toca ao vivo** com click, guia falada, pads, repetição, salto entre seções e a cifra andando com a música.
 
 ## Instalar
 
@@ -18,7 +21,7 @@ Separa uma música em faixas, acha BPM, tom, acordes e seções, e toca ao vivo 
 - **Android:** abra no Chrome e, no menu de três pontos, escolha "Instalar app".
 - **iPhone:** abra no Safari, toque em Compartilhar e em "Adicionar à Tela de Início". Importe as músicas depois disso, já dentro do app instalado.
 
-Na primeira vez, deixe o app aberto com internet. Em Ajustes, "Instalar e compartilhar", aparecem dois avisos: "Pronto para abrir e tocar sem internet", em segundos, e "Pronto para separar e analisar músicas sem internet", depois que os motores (58 MB) terminam de baixar. Se a internet cair, o download continua de onde parou.
+Na primeira vez, deixe o app aberto com internet. Em Ajustes, "Instalar", aparecem dois avisos: "Pronto para abrir e tocar sem internet", em segundos, e "Pronto para separar e analisar músicas sem internet", depois que os motores (58 MB) terminam de baixar. Se a internet cair, o download continua de onde parou.
 
 ## Antes do primeiro culto
 
@@ -30,6 +33,10 @@ Na primeira vez, deixe o app aberto com internet. Em Ajustes, "Instalar e compar
 ## Levar para outro aparelho
 
 As músicas ficam só no aparelho em que foram importadas. Em Ajustes, use "Salvar cópia de tudo", mande o ZIP para o outro aparelho e use "Restaurar cópia" lá. Biblioteca grande sai em mais de um ZIP: restaure todos.
+
+## Mandar para a equipe
+
+Na Biblioteca, toque em Compartilhar, marque o repertório ou as músicas e crie o arquivo (uns 3 MB por minuto de música). Quem recebe abre em Importar, Faixas prontas. Compartilhe só gravações que a equipe tem autorização para usar.
 
 ## Atualizações
 

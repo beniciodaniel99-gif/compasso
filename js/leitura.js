@@ -20,6 +20,10 @@ function nomear(S,seg,tom){const[a,z]=seg.q.map(v=>Math.round(v*QA)),e=seg.e,N=e
   return N[e.r]+x+(e.b?'/'+N[(e.r+e.b)%12]:'')}
 function acharTom(ac,bt){const w=new Float64Array(144),dur=i=>(bt[i+1]??bt[i]+.6)-bt[i];let tot=0;ac.forEach((e,i)=>{if(e.r<0)return;const d=dur(i);tot+=d;w[e.r*12+e.t]+=d});let best=null;
   for(let r=0;r<12;r++)for(const m of[0,1]){let s=0;for(let q=0;q<12;q++)for(let t=0;t<6;t++){const d=w[q*12+t];if(d)s+=d*(dentroTom({r:q,t},{r,m})-.55)}s/=tot||1;const g=(k,t)=>w[((r+k)%12)*12+t]/(tot||1);s+=m?.55*g(0,1)+.18*g(7,1)+.22*g(7,0)+.1*g(5,1):.55*g(0,0)+.25*g(7,0)+.2*g(5,0);const ult=ac.filter(e=>e.r>=0).slice(-3).pop();if(ult&&ult.r==r&&ult.t==m)s+=.05;const pri=ac.find(e=>e.r>=0);if(pri&&pri.r==r&&pri.t==m)s+=.05;if(!best||s>best.s)best={r,m,s}}return{r:best.r,m:best.m}}
+// acordes e tom, a partir do que as redes ouviram e de uma grade de batidas
+export function lerAcordes(S,{T,um,comp},dur=T[T.length-1]+.6){const pos=i=>((i-um)%comp+comp)%comp;let ac=acordes(S,T,pos,comp),tom=acharTom(ac,T);ac=acordes(S,T,pos,comp,tom);tom=acharTom(ac,T);
+  const lista=[];let k=0;while(k<ac.length){let z=k+1;while(z<ac.length&&ac[z]==ac[k])z++;const nome=nomear(S,{q:[T[k],T[z]??dur],e:ac[k]},tom);if(!lista.length||lista[lista.length-1].nome!=nome)lista.push({b:k-um,nome});k=z}
+  if(lista[0]?.nome=='N.C.'&&lista.length>1)lista.shift();return{tom,lista,ac}}
 // ---------- seções ----------
 // Uma seção é um trecho que repete a mesma sequência de acordes com a mesma intensidade. Cada compasso vira: o acorde de cada metade,
 // a intensidade de cada faixa e a melodia da voz. A divisão escolhida é a que explica a música toda com menos informação; numa segunda
@@ -78,7 +82,5 @@ export function ler(f,{B,D,S},op={},prog=()=>{}){
   const mapaAc=T=>T.map((t,i)=>{const f2=T[i+1]??t+(t-T[i-1]||.6),a=Math.round(t*QA),z=Math.max(a+1,Math.round(f2*QA)),v=new Float32Array(25);for(let k=a;k<z&&k<S.length/100;k++)for(let c=0;c<73;c++)v[c?1+(c-1)%12+((c-1)/12|0)%2*12:0]+=S[k*100+c];const s=v.reduce((x,y)=>x+y,0)||1;return v.map(x=>x/s)});
   const g=andamento({B,D},ve,dur,op,T=>{const cr=mapaAc(T);return cr.map((v,i)=>{if(!i)return 0;let s=0;for(let k=0;k<25;k++)s+=Math.min(v[k],cr[i-1][k]);return 1-s})});if(!g||g.nada)return g;prog(.25);
   const{T,um,comp,terno,bpm}=g,cr=mapaAc(T),pos=i=>((i-um)%comp+comp)%comp;prog(.4);
-  let ac=acordes(S,T,pos,comp),tom=acharTom(ac,T);ac=acordes(S,T,pos,comp,tom);tom=acharTom(ac,T);prog(.6);
-  const lista=[];let k=0;while(k<ac.length){let z=k+1;while(z<ac.length&&ac[z]==ac[k])z++;const nome=nomear(S,{q:[T[k],T[z]??dur],e:ac[k]},tom);if(!lista.length||lista[lista.length-1].nome!=nome)lista.push({b:k-um,nome});k=z}
-  if(lista[0]?.nome=='N.C.'&&lista.length>1)lista.shift();
+  const{tom,lista,ac}=lerAcordes(S,{T,um,comp},dur);prog(.6);
   return{bpm:Math.round(bpm*1000)/1000,fixa:g.fixa,batidas:T,um,comp,terno,tom,acordes:lista,secoes:secoes(T,um,comp,cr,f,g.ritmo.slice(1).map(x=>x.b/comp)),confianca:g.confianca,forca:g.forca,ouvido:g.ouvido,ritmo:g.ritmo,_ac:ac}}

@@ -13,4 +13,4 @@ const M={
   async juntar(m,p){return{r:await juntar(bl,m,p)}}
 };
 let vez=Promise.resolve();
-onmessage=({data:m})=>{vez=vez.then(async()=>{try{bl??=await Blocos.criar();n??=await novoNucleo();let u=0;const r=await M[m.t](m,p=>{const q=performance.now();if(q-u>90||p>=1){u=q;postMessage({t:'progresso',id:m.id,p})}});postMessage({t:'ok',id:m.id,r:r.r},r.tr||[])}catch(e){postMessage({t:'erro',id:m.id,erro:/quota|space/i.test(e.name+e.message)?'espaco':/memory|grow|alloc/i.test(e.message)?'Faltou memória para dividir a faixa. Feche outras abas e programas e tente de novo.':e.message||'Não consegui dividir esta faixa.'})}})};
+onmessage=({data:m})=>{vez=vez.then(async()=>{try{bl??=await Blocos.criar();n??=await novoNucleo();let u=0;const r=await M[m.t](m,p=>{const q=performance.now();if(q-u>90||p>=1){u=q;postMessage({t:'progresso',id:m.id,p})}});postMessage({t:'ok',id:m.id,r:r.r},r.tr||[])}catch(e){postMessage({t:'erro',id:m.id,erro:/quota|space/i.test(e.name+e.message)?'espaco':/memory|grow|alloc/i.test(e.message)?'Faltou memória para separar a faixa. Feche outras abas e programas e tente de novo.':e.message||'Não consegui separar esta faixa.'})}})};

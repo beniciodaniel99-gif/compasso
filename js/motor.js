@@ -1,6 +1,6 @@
 // Compasso — comanda o motor de palco: liga o áudio, carrega os dois lados e manda os comandos.
-import{montar,contagem,SR}from'./musica.js';import{gerarClick}from'./sons.js';
-export const PADRAO={modo:'estereo',trocaLados:false,contagem:1,contagemMeio:1,clickSom:'madeira',niveis:{ac:1,n:.75,c:0,s:0,mult:1},canais:{click:.8,guia:.85,pad:.55,master:1},mudos:{click:false,guia:false,pad:false,master:false},guia:{liga:true,antes:2,nome:true,conta:true},vozGuia:'masculina',padTipo:'quente',padFade:3,fade:4,salto:'mesmo',salto2:1,latencia:'balanced',multi:{},trab:0,manterTela:true,teclas:{},midi:{},estudio:{click:false,guia:false}};
+import{montar,contagem,SR}from'./musica.js';import{gerarClick}from'./sons.js';import{temBloco}from'./preparo-util.js';
+export const PADRAO={modo:'estereo',trocaLados:false,contagem:1,contagemMeio:1,clickSom:'madeira',niveis:{ac:1,n:.75,c:0,s:0,mult:1},canais:{click:.8,guia:.85,pad:.55,master:1},mudos:{click:false,guia:false,pad:false,master:false},guia:{liga:true,antes:2,nome:true,conta:true},vozGuia:'masculina',padTipo:'quente',padFade:3,fade:4,salto:'mesmo',salto2:1,laco:'parte',aparencia:'auto',palcoEscuro:true,latencia:'balanced',multi:{},trab:0,manterTela:true,teclas:{},midi:{},estudio:{click:false,guia:false}};
 // onde bate a sílaba forte: quando a parte grave da voz (a vogal) chega à metade da força. O “s” de “seis” vem antes disso
 export function silaba(x){const a=1-Math.exp(-2*Math.PI*900/SR),n=Math.min(x.length,SR*.5|0),H=220,e=[];let u=0,v=0,s=0;for(let i=0;i<n;i++){u+=a*(x[i]-u);v+=a*(u-v);s+=v*v;if(i%H==H-1){e.push(Math.sqrt(s/H));s=0}}const m=Math.max(...e.slice(0,44)),k=e.findIndex(q=>q>=m*.5);return Math.max(0,Math.min(SR*.2|0,k*H))}
 export class Motor{
@@ -34,25 +34,36 @@ export class Motor{
       let m=0;for(const v of x)m=Math.max(m,Math.abs(v));let p=0,z=x.length;while(p<x.length&&Math.abs(x[p])<m*.03)p++;while(z>p&&Math.abs(x[z-1])<m*.008)z--;o[k]=x.slice(Math.max(0,p-220),z);/* fim macio, sem corte seco */const L=o[k].length,q=Math.min(L,SR*.04|0);for(let i=0;i<q;i++)o[k][L-1-i]*=Math.sin(i/q*Math.PI/2);pc[k]=silaba(o[k])}));this.vz[q]=o;this.vz[q+'|pc']=pc}this.manda({t:'voz',v:this.vz[q],pc:this.vz[q+'|pc']})}
   // carrega uma música em um dos lados (0 ou 1)
   // no: amostra exata em que a música estava parada; sem contagem
-  carregar(d,m,it,i=0,no=null){const mt=montar(m,it,this.cfg);if(!mt.rota[i])i=0;mt.musica=m;mt.item=it;this.mt[d]=mt;const ver=this.ver[d]=(this.ver[d]+1)%1e6+d*1e6+1;this.pronto[d]=false;const ct=no!=null?null:contagem(mt,i,mt.comp,this.cfg[i?'contagemMeio':'contagem']),pos=no!=null?Math.round(no):ct?ct.ini:mt.rota[i]?mt.rota[i].ini:0;mt.i0=i;mt.pos0=pos;mt.cont0=!!ct;mt.ct=ct;mt.em0=null;
-    this.manda({t:'carregar',d,ver,fx:mt.fx,n:mt.n,gr:mt.gr,rota:mt.rota,pos,i,cont:ct});this.al.postMessage({t:'deck',d,v:{ver,n:mt.n,fx:mt.fx.map(f=>({id:f.id,chave:f.chave})),rota:mt.rota.map(s=>({ini:s.ini,fim:s.fim})),pos,i,cont:ct?ct.fim:null}});return mt}
+  carregar(d,m,it,i=0,no=null){const mt=montar(m,it,this.cfg);if(!mt.rota[i])i=0;mt.musica=m;mt.item=it;mt.parc=this.partes?.get(mt.chave)||null;this.mt[d]=mt;const ver=this.ver[d]=(this.ver[d]+1)%1e6+d*1e6+1;this.pronto[d]=false;const ct=no!=null?null:contagem(mt,i,mt.comp,this.cfg[i?'contagemMeio':'contagem']),pos=no!=null?Math.round(no):ct?ct.ini:mt.rota[i]?mt.rota[i].ini:0;mt.i0=i;mt.pos0=pos;mt.cont0=!!ct;mt.ct=ct;mt.em0=null;
+    this.manda({t:'carregar',d,ver,fx:mt.fx,n:mt.n,gr:mt.gr,rota:mt.rota,pos,i,cont:ct});this.al.postMessage({t:'deck',d,v:{ver,n:mt.n,fx:mt.fx.map(f=>({id:f.id,chave:f.chave})),rota:mt.rota.map(s=>({ini:s.ini,fim:s.fim})),pos,i,cont:ct?ct.fim:null,parc:mt.parc&&{R:mt.parc.R,nb:mt.parc.nb}}});if(mt.parc)this.passaNaFrente(d,ct&&i?ct.fim:pos);return mt}
+  // andou o preparo da versão que este lado toca. null: ficou inteira
+  parcial(chave,p){this.mt.forEach((t,d)=>{if(t?.chave!=chave||!t.parc&&!p)return;t.parc=p;t.morta=false;this.al?.postMessage({t:'parc',d,ver:this.ver[d],p:p&&{R:p.R,nb:p.nb},refez:p?.refez||[]})})}
+  // o preparo parou no meio: o que está carregado não vai até o fim
+  parou(chave){this.mt.forEach((t,d)=>{if(t?.chave==chave&&t.parc){t.morta=true;this.emite({t:'parou',d})}})}
+  // o ponto pos (amostra da versão) já está pronto, com dois segundos pela frente?
+  pode(d,pos){const t=this.mt[d];if(!t?.parc)return true;const a=Math.max(0,Math.floor(pos/65536)),z=Math.min(t.parc.nb-1,Math.floor((pos+88200)/65536));for(let b=a;b<=z;b++)if(!temBloco(t.parc,b))return false;return true}
+  naoPode(d,pos){this.aoFaltar?.(this.mt[d].chave,pos);this.emite({t:'aviso',txt:'Este trecho está sendo preparado no tom novo. Toque de novo em um instante.'});return false}
+  // versão pela metade: depois de mudar de lugar parado, só está pronta quando o leitor disser de novo
+  reconfere(d,pos,i,cont){const t=this.mt[d];if(!t?.parc)return;this.pronto[d]=false;this.al.postMessage({t:'confere',d,ver:this.ver[d],pos,i,cont});this.passaNaFrente(d,cont!=null&&i?cont:pos)}
+  // o preparo passa a fazer primeiro o ponto que a pessoa quer agora
+  passaNaFrente(d,pos){if(!this.pode(d,pos))this.aoFaltar?.(this.mt[d].chave,pos)}
   // mudou o BPM, o tempo 1 ou as seções, e o áudio é o mesmo: a grade nova entra sem parar de tocar. false: é preciso carregar de novo
   trocarGrade(d,m,it){const a=this.mt[d];if(!a||a.musica!==m||!this.pronto[d]||this.st?.d[d]?.ver!=this.ver[d])return false;const t=montar(m,it,this.cfg);if(!t.rota.length||t.chave!=a.chave||t.n!=a.n||t.fx.length!=a.fx.length||t.fx.some((f,i)=>f.id!=a.fx[i].id))return false;
     for(const k of['gr','rota','ritmo','bpm','comp','acordes','gk','r'])a[k]=t[k];a.item=it;this.manda({t:'grade',d,gr:t.gr,rota:t.rota});this.al.postMessage({t:'rota',d,rota:t.rota.map(s=>({ini:s.ini,fim:s.fim}))});return true}
   espera(d){return this.pronto[d]?Promise.resolve():new Promise(r=>this.esp[d].push(r))}
   limpar(d){this.mt[d]=null;this.ver[d]++;this.manda({t:'limpar',d});this.al&&this.al.postMessage({t:'deck',d,v:null})}
   // em: batida de entrada, quando a pessoa escolheu um compasso no meio da seção
-  posicionar(d,i,semContagem,em=null){const mt=this.mt[d];if(!mt||!mt.rota[i])return;const alvo=em!=null?Math.floor(mt.gr.b[em]):mt.rota[i].ini,ct=semContagem?null:contagem(mt,i,mt.comp,this.cfg[i||em!=null&&em>mt.rota[i].bi?'contagemMeio':'contagem'],em);mt.i0=i;mt.pos0=ct?ct.ini:alvo;mt.cont0=!!ct;mt.ct=ct;mt.em0=em;this.manda({t:'posicao',d,i,pos:mt.pos0,cont:ct,entra:ct&&em!=null?alvo:null})}
+  posicionar(d,i,semContagem,em=null){const mt=this.mt[d];if(!mt||!mt.rota[i])return;const alvo=em!=null?Math.floor(mt.gr.b[em]):mt.rota[i].ini,ct=semContagem?null:contagem(mt,i,mt.comp,this.cfg[i||em!=null&&em>mt.rota[i].bi?'contagemMeio':'contagem'],em);mt.i0=i;mt.pos0=ct?ct.ini:alvo;mt.cont0=!!ct;mt.ct=ct;mt.em0=em;this.manda({t:'posicao',d,i,pos:mt.pos0,cont:ct,entra:ct&&em!=null?alvo:null});this.reconfere(d,mt.pos0,i,ct?ct.fim:null)}
   // vai a um ponto exato da onda (sem contagem)
-  buscar(d,i,pos){this.manda({t:'posicao',d,i,pos:Math.round(pos),cont:null})}
+  buscar(d,i,pos){this.manda({t:'posicao',d,i,pos:Math.round(pos),cont:null});this.reconfere(d,Math.round(pos),i,null)}
   async tocar(d=this.at,fade0){await this.ligar();if(this.ctx.state!='running')await this.ctx.resume();this.manda({t:'tocar',d,fade0})}
   pausar(){this.manda({t:'pausar'})}
-  salto(d,i,quando,bi=null){this.manda({t:'salto',d,v:i==null?null:{i,quando,bi}})}
+  salto(d,i,quando,bi=null){const mt=this.mt[d];const p=i==null?0:bi!=null?mt?.gr.b[bi]:mt?.rota[i]?.ini||0;if(i!=null&&mt?.parc&&!this.pode(d,p))return this.naoPode(d,p);this.manda({t:'salto',d,v:i==null?null:{i,quando,bi}})}
   // anda q compassos no tempo da música, a partir da batida em que o pulo cai; pedidos seguidos se somam
-  andar(d,q){this.manda({t:'salto',d,v:{i:0,quando:'mesmo',bi:null,rel:q}})}
+  andar(d,q){const mt=this.mt[d],s=mt?.parc&&this.agora(d),p=s?Math.max(0,s.pos+q*mt.comp*60/mt.bpm*SR):0;if(s&&!this.pode(d,p))return this.naoPode(d,p);this.manda({t:'salto',d,v:{i:0,quando:'mesmo',bi:null,rel:q}})}
   // toca noutro ponto sem perder o tempo: acha o compasso que contém pos e salta para ele
   saltoPara(d,pos,quando='mesmo',i=-1){const mt=this.mt[d];if(!mt)return;const R=mt.rota,g=mt.gr,at=this.agora(d);if(i<0)R.forEach((r,k)=>{if(pos>=r.ini-1&&pos<r.fim&&(i<0||at&&Math.abs(k-at.i)<Math.abs(i-at.i)))i=k});if(i<0)i=pos<R[0].ini?0:R.length-1;let k=R[i].bi;while(k+g.comp<R[i].bf&&g.b[k+g.comp]<=pos+60)k+=g.comp;this.salto(d,i,quando,k)}
-  loop(d,v){this.manda({t:'loop',d,v})}
+  loop(d,v,a,z){this.manda({t:'loop',d,v,a,z})}
   fade(d,v,s=this.cfg.fade){this.manda({t:'fade',d,v,s})}
   passagem(d,tipo,s){this.manda({t:'trans',d,v:{tipo,s}})}
   cruzar(s){this.manda({t:'cruzar',s})}
@@ -70,6 +81,7 @@ export class Motor{
     if(!x||x.ver!=this.ver[d]){const t=this.mt[d];return t?{toca:false,pos:t.pos0||0,i:t.i0||0,cont:t.cont0,loop:0,salto:null,fade:1,fadeAlvo:1,faltas:0,m:t.fx.map(()=>0)}:null}const p=x.toca?x.pos+Math.min(.25,(performance.now()-this.quando)/1e3)*SR:x.pos;return{...x,pos:p}}
 }
 // conversa por promessas com um trabalhador
-export class Trab{constructor(arq,prog){this.w=new Worker(new URL(arq,import.meta.url),{type:'module'});this.p={};this.k=0;this.prog=prog;this.w.onmessage=({data:m})=>{if(m.t=='progresso'){this.prog&&this.prog(m.p,m.id);return}const f=this.p[m.id];if(!f)return;delete this.p[m.id];m.t=='erro'?f[1](new Error(m.erro)):f[0](m.r!==undefined?m.r:m)};this.w.onerror=e=>{const er=new Error(e.message||'Uma parte do app não carregou. Verifique a internet e tente de novo. A versão instalada funciona sem internet.');for(const k in this.p)this.p[k][1](er);this.p={}}}
-  pede(m,tr){const id=++this.k;return new Promise((s,n)=>{this.p[id]=[s,n];this.w.postMessage({...m,id},tr||[])})}
+export class Trab{constructor(arq,prog){this.arq=arq;this.p={};this.k=0;this.prog=prog;this.abre()}
+  abre(){this.caiu=false;const w=this.w=new Worker(new URL(this.arq,import.meta.url),{type:'module'});w.onmessage=({data:m})=>{if(m.t=='progresso'){this.prog&&this.prog(m.p,m.id);return}if(m.t=='andou'||m.t=='cortou'){this.aoAndar?.(m);return}const f=this.p[m.id];if(!f)return;delete this.p[m.id];m.t=='erro'?f[1](new Error(m.erro)):f[0](m.r!==undefined?m.r:m)};w.onerror=e=>{if(this.w!==w)return;/* não carregou, ou parou: no próximo pedido, abre outro */this.caiu=true;w.terminate();const er=new Error(e.message||'Uma parte do app não carregou. Verifique a internet e tente de novo. A versão instalada funciona sem internet.');for(const k in this.p)this.p[k][1](er);this.p={}}}
+  pede(m,tr){if(this.caiu&&!this.morto)this.abre();const id=++this.k;return new Promise((s,n)=>{this.p[id]=[s,n];this.w.postMessage({...m,id},tr||[])})}
   mata(){this.morto=true;this.w.terminate();for(const k in this.p)this.p[k][1](new Error('cancelado'));this.p={}}}

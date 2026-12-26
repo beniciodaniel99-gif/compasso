@@ -20,11 +20,12 @@ export function mel(x){const n=1024,h=441,T=1+Math.floor(x.length/h),NB=n/2+1,F=
   return{T,d:o}}
 // ---------- espectro em notas: 36 divisões por oitava, 7 oitavas a partir do dó 1, 43 quadros por segundo ----------
 const Q=(2**(2/36)+1)/(2**(2/36)-1);
-// quanto a gravação está fora do lá 440, em frações de 1/36 de oitava
-export function afinacao(x){const n=8192,F=criarFFT(n),w=hannP(n),NB=n/2+1,R=new Float32Array(NB),I=new Float32Array(NB),H=new Float64Array(100),M=new Float32Array(NB),pas=Math.max(n,Math.floor(x.length/160));
+// quanto a gravação está fora do lá 440, em 1/36 de oitava: de −1,5 a 1,5, ou seja, até meio semitom para cada lado.
+// Medir só até um sexto de semitom (o passo da rede) fazia uma gravação 20 a 45 centésimos abaixo do lá 440 ser ouvida um semitom abaixo
+export function afinacao(x){const n=8192,F=criarFFT(n),w=hannP(n),NB=n/2+1,R=new Float32Array(NB),I=new Float32Array(NB),H=new Float64Array(100),M=new Float32Array(NB),pas=Math.max(n,Math.floor(x.length/240));
   for(let o=0;o+n<x.length;o+=pas){F(x,o,w,R,I);let mx=0;for(let i=0;i<NB;i++){M[i]=Math.hypot(R[i],I[i]);if(M[i]>mx)mx=M[i]}if(mx<1e-3)continue;
-    for(let i=60;i<1500;i++)if(M[i]>M[i-1]&&M[i]>=M[i+1]&&M[i]>.05*mx){const a=Math.log(M[i-1]+1e-9),b=Math.log(M[i]),c=Math.log(M[i+1]+1e-9),f=(i+.5*(a-c)/(a-2*b+c))*SRO/n,q=36*Math.log2(f/440);H[((Math.round((q-Math.floor(q))*100))%100+100)%100]+=M[i]/mx}}
-  let b=0,bv=-1;for(let k=0;k<100;k++){let s=0;for(let j=-4;j<=4;j++)s+=H[(k+j+100)%100]*(5-Math.abs(j));if(s>bv){bv=s;b=k}}return b>50?(b-100)/100:b/100}
+    for(let i=60;i<1500;i++)if(M[i]>M[i-1]&&M[i]>=M[i+1]&&M[i]>.05*mx){const a=Math.log(M[i-1]+1e-9),b=Math.log(M[i]),c=Math.log(M[i+1]+1e-9),f=(i+.5*(a-c)/(a-2*b+c))*SRO/n,q=12*Math.log2(f/440);/* os graves têm menos precisão, e os harmônicos altos saem da afinação */H[((Math.round((q-Math.floor(q))*100))%100+100)%100]+=M[i]/mx*(f<220?.5:f>1800?.4:1)}}
+  let b=0,bv=-1;for(let k=0;k<100;k++){let s=0;for(let j=-9;j<=9;j++)s+=H[(k+j+100)%100]*(10-Math.abs(j));/* na dúvida, a mais perto do lá 440 */s*=1-.12*Math.min(k,100-k)/50;if(s>bv){bv=s;b=k}}return(b>50?b-100:b)*.03}
 // tira os agudos e fica com uma amostra a cada duas
 const MEIA=(()=>{const L=47,h=[];let s=0;for(let i=-L;i<=L;i++){const v=(i?Math.sin(Math.PI*i/2)/(Math.PI*i):.5)*(.42+.5*Math.cos(Math.PI*i/(L+1))+.08*Math.cos(2*Math.PI*i/(L+1)));h.push(v);s+=v}return h.map(v=>v/s)})();
 export function metade(x){const L=(MEIA.length-1)/2,n=Math.ceil(x.length/2),y=new Float32Array(n),N=x.length;for(let i=0;i<n;i++){const c=2*i;let s=MEIA[L]*x[c];for(let j=1;j<=L;j+=2)s+=MEIA[L+j]*((c-j>=0?x[c-j]:0)+(c+j<N?x[c+j]:0));y[i]=s}return y}

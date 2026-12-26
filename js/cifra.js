@@ -49,6 +49,19 @@ function casa(P,ac){const cw=P.reduce((a,p)=>a+p.w,0)/Math.max(1,P.reduce((a,p)=
 // ---------- cifra inteira ----------
 const TOM=/^([A-G])([#b])?(m)?$/,NOTA={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
 export const tomDe=t=>{const m=TOM.exec((t||'').trim());return m?{r:((NOTA[m[1]]+(m[2]=='#'?1:m[2]=='b'?-1:0))%12+12)%12,m:m[3]?1:0}:null};
+// ---------- em que tom a cifra está ----------
+const triade=n=>{const m=/^([A-G])([#b])?(.*)$/.exec(n||'');return m?{r:tomDe(m[1]+(m[2]||'')).r,m:/^(m(?!aj)|min|-(?!\d))/.test(m[3])?1:/^(dim|[°ºø])/.test(m[3])||/^m?7?\(?b5/.test(m[3])?2:0}:null};
+// parte dos acordes que é do tom t: graus do campo harmônico valem 1; a dominante da dominante, o sétimo grau abaixado e o quarto menor, comuns no louvor, valem um pouco menos
+const GRAU=[{0:[1,.2,0],2:[.6,1,.4],4:[.6,1,.3],5:[1,.6,0],7:[1,.5,0],9:[.6,1,.2],10:[.7,0,0],11:[0,.3,1]},{0:[.4,1,0],2:[.2,.3,1],3:[1,0,0],5:[.6,1,0],7:[1,.9,0],8:[1,0,0],10:[1,.4,0]}];
+const caber=(A,t)=>{let s=0,n=0;for(const[a,q]of A){s+=q*(GRAU[t.m?1:0][((a.r-t.r)%12+12)%12]?.[a.m]||0);n+=q}return n?s/n:0};
+export const cabeNoTom=(l,t)=>caber(l.map(n=>[triade(n),1]).filter(x=>x[0]),t);
+const anda=(t,s)=>({r:((t.r+s)%12+12)%12,m:t.m}),dist=(a,b)=>((!a.m==!b.m?a.r-b.r:a.m?a.r+3-b.r:a.r-b.r-3)%12+12)%12;
+// soa: o tom em que a versão desta cifra soa; d: quantos semitons os acordes escritos sobem até ele (com capotraste, a casa).
+// Sem "Tom:" escrito, o tom sai dos próprios acordes. null: a cifra não diz tom nenhum
+export function tonalidade(c){const N=new Map(),seq=[];for(const l of c.linhas)for(const[,n]of l.a||[]){const a=triade(n);if(!a)continue;seq.push(a);const k=a.r*3+a.m,v=N.get(k);if(v)v[1]++;else N.set(k,[a,1])}const A=[...N.values()],t=tomDe(c.tom),f=tomDe(c.forma),k=c.capo||0;if(!A.length)return t&&{soa:t,d:0};
+  if(t&&f)return{soa:t,d:dist(t,f)};if(f)return{soa:anda(f,k),d:k};
+  if(t){/* o tom diz como soa; os acordes podem estar escritos na forma do capotraste, com ou sem a casa anotada */const v=Math.max(caber(A,t),caber(seq.slice(0,14).map(a=>[a,1]),t));let b={d:0,v};for(const s of k?[k]:v<.55?[1,2,3,4,5,6,7,8,9,10,11]:[]){const q=caber(A,anda(t,-s));if(q>b.v+(k?.05:.25))b={d:s,v:q}}return{soa:t,d:b.d}}
+  let b=null;for(let r=0;r<12;r++)for(const m of[0,1]){const x={r,m},p=seq[0],u=seq[seq.length-1],e=(a,z)=>a&&a.r==r&&a.m==m?z:0,v=caber(A,x)+e(p,.08)+e(u,.12)+(N.get(r*3+m)?.[1]||0)/seq.length*.4;if(!b||v>b.v)b={...x,v}}return{soa:anda({r:b.r,m:b.m},k),d:k,acho:1}}
 const LIXO=/^(p[áa]gina\s*)?\d+\s*(\/|de)\s*\d+$|https?:\/\/|www\.|^\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}/i;
 // o que o site escreve depois da cifra
 const RODAPE=/^(contribui|colabora|composi(ç|c)|compositor|enviad[ao] por|revisad[ao] por|aprenda a tocar|cifras? (de|do|da) |cifra ?club|mais acessad|mais tocad|es[ts]a (informa|cifra|m[uú]sica)|imprimir|baixar|denunci|coment[aá]rios|v[ií]deo ?aula|todos os direitos|©|copyright|op(ç|c)[oõ]es de|legenda|dicion[aá]rio de|acordes (da m|usad|utiliz)|termos de uso|pol[ií]tica de)/i;
@@ -58,7 +71,7 @@ const MENU=/^(buscar|pesquisar|p[aá]gina inicial|simplificar( cifra)?|(auto )?r
 export function interpretar(L,ini={}){const c={titulo:ini.titulo||'',artista:ini.artista||'',tom:null,forma:null,capo:0,linhas:[]};let tabs=0;
   for(const l of L){const m=/(?:https?:\/\/)?(?:www\.)?(cifraclub\.com(?:\.br)?\/[\w-]+\/[\w-]+)/i.exec(l.t);if(m){c.link='https://www.'+m[1].toLowerCase()+'/';break}}
   L=L.filter(l=>!LIXO.test(l.t.trim())).map(l=>{const m=/\sp[áa]gina\s\d+\s?(\/|de)\s?\d+\s*$/i.exec(l.t);if(!m)return l;const k=l.p.findLastIndex(p=>/^p[áa]gina$/i.test(p.s));return k<0?l:{...l,p:l.p.slice(0,k),t:l.t.slice(0,m.index)}});
-  for(const l of L){const t=l.t.trim();let m=/\btom:\s*([A-G][#b]?m?)(?![a-z])/i.exec(t);if(m&&!c.tom)c.tom=m[1][0].toUpperCase()+m[1].slice(1);m=/(?:forma dos acordes|formato)\D*tom de\s*([A-G][#b]?m?)(?![a-z])/i.exec(t);if(m)c.forma=m[1];m=/capo(?:traste)?\D{0,20}(\d{1,2})\s*[ªaº]?/i.exec(t);if(m&&+m[1]<12)c.capo=+m[1]}
+  for(const[i,l]of L.entries()){let t=l.t.trim();if(/^tom\s*:?$/i.test(t)){const p=L.slice(i+1,i+4).find(x=>x.t.trim());if(p&&/^[A-G][#b]?m?$/.test(p.t.trim()))t='Tom: '+p.t.trim()}let m=/\btom:\s*([A-G][#b]?m?)(?![a-z])/i.exec(t);if(m&&!c.tom)c.tom=m[1][0].toUpperCase()+m[1].slice(1);m=/(?:forma dos acordes|formato)\D*tom de\s*([A-G][#b]?m?)(?![a-z])/i.exec(t);if(m)c.forma=m[1];m=/capo(?:traste)?\D{0,20}(\d{1,2})\s*[ªaº]?/i.exec(t);if(m&&+m[1]<12)c.capo=+m[1]}
   const K=L.map(l=>classe(l));
   // começa na primeira parte ou na primeira linha de acordes; termina na última, com a letra dela
   let a=K.findIndex((k,i)=>k.k=='ac'||k.k=='sec'&&(k.ac.length||tipoParte(k.nome)||L[i].t.trim()[0]=='['));let z=-1;K.forEach((k,i)=>{if(k.k=='ac'||k.k=='sec'&&k.ac.length)z=i});if(a<0||z<0)return null;const a0=a;
