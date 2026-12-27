@@ -90,12 +90,18 @@ export function interpretar(L,ini={}){const c={titulo:ini.titulo||'',artista:ini
     if(k.k=='dado'&&i<a0&&(!ini.tudo||k.meta))continue;/* n: recado, que aparece na cifra e ninguém canta */const{l:s}=casa(l.p,[]);if(s)poe({l:s,a:[],...(k.k=='dado'?{n:1}:{}),...(nova?{p:1}:{})});nova=0}
   // na dobra entre duas folhas, a estrofe é nova se a mesma linha, noutro ponto da cifra, começa uma estrofe
   for(const x of c.dob||[]){const i=c.linhas.indexOf(x),tx=x.l&&semAcento(x.l).replace(/[^a-z]/g,'');if(tx&&!x.p&&i&&c.linhas[i-1].s==null&&c.linhas.some((y,j)=>y!==x&&y.l&&(y.p||c.linhas[j-1]?.s!=null)&&semAcento(y.l).replace(/[^a-z]/g,'')==tx))x.p=1}delete c.dob;
-  if(!ini.tudo)tiraDiagramas(c);c.tabs=tabs;const n=c.linhas.reduce((s,l)=>s+(l.a?.length||0),0);return n?c:null}
+  if(!ini.tudo)tiraDiagramas(c);herdar(c.linhas);c.tabs=tabs;const n=c.linhas.reduce((s,l)=>s+(l.a?.length||0),0);return n?c:null}
 // os desenhos dos acordes vêm antes ou depois da cifra: uma lista sem letra, em ordem alfabética, sem repetir nenhum e com quase todos os acordes usados.
 // Uma linha só, com poucos acordes, pode ser a introdução ou o final ("A D E"): só é lista quando vem um acorde por linha, ou seis ou mais
 function tiraDiagramas(c){const L=c.linhas,sola=(a,b)=>b-a==1&&L[a].a.length<6,ac=(a,b)=>L.slice(a,b).flatMap(l=>l.a?.map(x=>x[1])||[]),lista=(v,resto)=>{const u=new Set(resto),q=new Set(v);if(v.length<3||q.size!=v.length||!v.every(x=>u.has(x))||q.size<u.size*.8)return false;let f=0;for(let i=1;i<v.length;i++)if(v[i]<v[i-1]&&v[i].localeCompare(v[i-1],'en')<0)f++;return f<=v.length*.15};
   let z=L.length;while(z>0&&!L[z-1].s&&!L[z-1].l&&L[z-1].a.length)z--;if(z<L.length&&z>0&&!L[z-1].s&&!sola(z,L.length)&&lista(ac(z),ac(0,z)))L.length=z;
   let a=0;while(a<L.length&&!L[a].s&&!L[a].l&&L[a].a.length)a++;if(a>0&&a<L.length&&!sola(0,a)&&lista(ac(0,a),ac(a)))L.splice(0,a)}
+// Refrão que volta escrito só com a letra: quem toca repete os acordes da outra vez. Vale quando várias linhas seguidas estão sem acorde e a mesma letra aparece com acordes noutro ponto.
+// Uma linha solta sem acorde fica como está: ali é o acorde anterior que continua soando
+export function herdar(L){const so=l=>{let t='';const of=[];for(let i=0;i<l.length;i++)for(const x of semAcento(l[i]).toLowerCase())if(x>='a'&&x<='z'){t+=x;of.push(i)}return{t,of}},S=L.filter(l=>l.s==null&&!l.n&&l.l&&l.l.trim()),T=S.map(l=>so(l.l)),tem=S.map(l=>!!l.a?.length);let q=0;
+  for(let i=0;i<S.length;i++){if(tem[i])continue;let z=i;while(z<S.length&&!tem[z])z++;const g=[];for(let k=i;k<z;k++){let b=-1;if(T[k].t.length>5)for(let j=0;j<S.length;j++)if(tem[j]&&T[j].t==T[k].t&&(b<0||Math.abs(j-k)<Math.abs(b-k)))b=j;g.push(b)}
+    /* trechos iguais dentro do pedaço sem acorde: de duas linhas para cima */for(let a=0,e;a<g.length;a=e+1){for(e=a;e<g.length&&g[e]>=0;)e++;if(e-a<2)continue;for(let k=a;k<e;k++){const d=S[i+k],o=S[g[k]],fo=T[g[k]].of,fd=T[i+k].of,u=fo.length-1;d.a=o.a.map(([p,nm])=>{const c=fo.findIndex(x=>x>=p);return[c<0?fd[u]+p-fo[u]:c==0&&p<fo[0]?Math.max(0,fd[0]-fo[0]+p):fd[c],nm]});q++}}i=z-1}
+  return q}
 export const interpretarTexto=(t,tudo)=>interpretar(linhasTexto(t),{tudo});
 // ---------- PDF ----------
 // palavras de cada página: {s, x, y, w, h}, com y crescendo para baixo. Devolve as linhas na ordem de leitura, uma coluna por vez

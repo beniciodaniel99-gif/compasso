@@ -1,11 +1,11 @@
 // Compasso — bloco BPM do Estúdio: escrever o BPM da gravação, bater junto com a música e dizer onde o andamento muda.
 // O som não muda: o que se acerta aqui é a grade de batidas, que o click, a guia, os compassos e os saltos seguem.
 import{app,enfileirar,tarefas,novoEst,salvarMusica}from'./estado.js';import{ouvir,Cancelado}from'./processar.js';import*as bd from'./dados.js';
-import{SR,gradeDe,porGrade,ritmos,trechoEm}from'./musica.js';import{acertar,multiplicar,tempoUm,deToques,soltar}from'./andamento.js';import{bpmTxt,lerBpm}from'./tela-tom.js';import{palco}from'./tela-palco.js';import{$,$$,ic}from'./ui.js';
+import{SR,gradeDe,porGrade,ritmos,trechoEm}from'./musica.js';import{acertar,multiplicar,tempoUm,deToques,abrirBatidas}from'./andamento.js';import{bpmTxt,lerBpm}from'./tela-tom.js';import{palco}from'./tela-palco.js';import{$,$$,ic}from'./ui.js';
 const MIN=5; // toques para valer
 // ---------- o que a rede ouviu nesta música ----------
 const guardado=new WeakMap();
-export async function batidasDe(m){const u=guardado.get(m);if(u)return u;const x=await bd.ler('blocos',[m.id,'batidas',0]).catch(()=>null);if(!x?.B)return null;const e=x.e,fr=x.fr,at={B:soltar(x.B),D:soltar(x.D),N:x.N?Float32Array.from(x.N,v=>v/255):null,ve:t=>{const p=t*fr,i=Math.floor(p),q=p-i;return((e[i]||0)*(1-q)+(e[i+1]||0)*q)/32}};guardado.set(m,at);return at}
+export async function batidasDe(m){const u=guardado.get(m);if(u)return u;const x=await bd.ler('blocos',[m.id,'batidas',0]).catch(()=>null);if(!x?.B)return null;const at=abrirBatidas(x);guardado.set(m,at);return at}
 // música que entrou antes de o app guardar isso: escuta só as batidas, uma vez
 const escutando=m=>tarefas().find(t=>t.mus==m.id&&t.batidas&&!t.sinal.fim);
 export function escutar(m){return escutando(m)||enfileirar(m.titulo,async(d,sinal)=>{const est=app.est;sinal.aoCancelar=novoEst;est.prog=p=>d('Lendo as faixas',p*.12);

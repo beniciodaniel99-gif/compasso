@@ -6,9 +6,9 @@ import{rotulo,pedacosDeTodas}from'./musica.js';import{avisar}from'./ui.js';impor
 const RITMO=/^(bateria|percussao|loop)/,indo=new WeakSet();
 // a percussão em outro tom é a mesma da gravação: só outro andamento pede uma versão dela
 export const precisa=(id,v)=>Math.abs(v.r-1)>=1e-4||!RITMO.test(id);
-// faz as faixas novas nas versões L: [[chave, {semis, r}]]
+// faz as faixas novas nas versões L: [[chave, {som, r}]]
 export async function emVersoes(m,novas,L,diz,sinal){for(const[i,[c,v]]of L.entries()){const fx=novas.filter(f=>precisa(f.id,v)).map(f=>({id:f.id,chave:m.id}));if(!fx.length)continue;
-    await fazerVersao({n:m.n,faixas:fx,semis:v.semis,razao:v.r,chave:c,sinal,prog:p=>diz((i+p)/L.length)});if(sinal.fim)throw new Cancelado('cancelado')}}
+    await fazerVersao({n:m.n,faixas:fx,som:v.som,razao:v.r,chave:c,sinal,prog:p=>diz((i+p)/L.length)});if(sinal.fim)throw new Cancelado('cancelado')}}
 // versões prontas e em uso, fora a da gravação
 export const versoesDe=m=>[...versoesEmUso(m)].filter(([c])=>c!=m.id&&m.vars?.[c]);
 export async function apagaPartes(m,novas,vs){for(const c of[m.id,...vs])for(const f of novas)await apagarFaixa(c,f.id).catch(()=>{})}

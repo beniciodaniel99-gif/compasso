@@ -67,13 +67,45 @@ function assentar(q,pri,ult,dur,ve,pedido=null,mant=false){if(q.fixa){let g=q.g,
 // Trecho sem batida clara (introdução só com pad ou voz, por exemplo): o andamento achado ali é palpite. Vale o do vizinho em que a rede ouve bem
 function vizinho(B,L){const f=l=>l.reduce((s,b)=>s+b.p,0)/l.length,d=l=>(l[l.length-1].t-l[0].t)/(l.length-1)*QB,fr=L.map(f);if(L.length<2||!fr.some(x=>x<.5)||!fr.some(x=>x>=.6))return L;const a=Math.round(L[0][0].t*QB),u=L[L.length-1],z=Math.min(B.length,Math.round((u[u.length-1].t+1)*QB)),x=B.subarray(a,z),de=new Uint8Array(z-a),lim=[];
   L.forEach((l,i)=>{let v=l,k=.2;if(fr[i]<.5){const n=[L[i+1],L[i-1]].filter(q=>q&&f(q)>=.6).sort((p,q)=>q.length-p.length)[0];if(n){v=n;k=.04}}lim.push(faixa(d(v),k));de.fill(i,i?Math.round(l[0].t*QB)-a+3:0)});const t=trilha(x,Math.min(...lim.map(q=>q[0])),Math.max(...lim.map(q=>q[1])),1,{de,lim}).map(b=>({p:b.p,t:b.t+a/QB}));return t.length>7?degraus(t):L}
+// ---------- trecho calmo ----------
+// Sem bateria (um verso só com teclado e voz, por exemplo), a rede quase não ouve batida, e o caminho mais provável sai torto: 130 aqui, 190 ali. O que dá para afirmar é o andamento dos vizinhos em que ela ouve bem.
+// Nesses pedaços as batidas passam a ser espaçadas por igual, no andamento do vizinho, de uma batida clara até a outra. Trecho calmo que tem um pulso regular, dele mesmo, fica como foi ouvido.
+// refeitos: recebe [de, até], em segundos, de cada pedaço refeito
+const parelho=d=>{if(d.length<8)return true;const m=med(d);let s=0,q=0;for(const x of d){q+=x;if(Math.abs(Math.log2(x/m))<.09)s+=x}return s>.7*q};
+function calmos(B,Q,refeitos){const p=Float32Array.from(B,sig),pico=t=>{const i=Math.round(t*QB);let m=0;for(let j=-2;j<=2;j++)if(p[i+j]>m)m=p[i+j];return m};
+  // contraste: quanto a batida é mais clara que o meio entre ela e a seguinte. Sem pulso, os dois são quase iguais. Trecho que cabe todo numa grade só não tem o que corrigir
+  const L=Q.flatMap((q,z)=>{const f=firme(q.b,fixar(q.b));return q.b.map((b,i)=>{const n=q.b[i+1]??q.b[i-1];return{...b,z,f,c:b.p-(n?pico((b.t+n.t)/2):0)}})}),n=L.length;if(n<40)return Q;const ac=[0];for(const b of L)ac.push(ac[ac.length-1]+b.c);
+  const cl=L.map((b,i)=>{const a=Math.max(0,i-4),z=Math.min(n,i+5);return b.f||(ac[z]-ac[a])/(z-a)>.45}),tira=(v,min)=>{for(let i=0,j;i<n;i=j){for(j=i;j<n&&cl[j]==cl[i];)j++;if(cl[i]==v&&i&&j<n&&L[j-1].t-L[i].t<min)cl.fill(!v,i,j)}};
+  // um respiro curto não conta, nem um instante claro no meio do trecho calmo
+  tira(false,8);tira(true,5);if(!cl.includes(true)||!cl.includes(false))return Q;
+  const dist=(a,z)=>{const o=[];for(let i=a+1;i<z;i++)o.push(L[i].t-L[i-1].t);return o},/* um pulso dele mesmo: regular e ouvido com alguma clareza, ou por muito tempo, ou no andamento de um vizinho. Fora isso, vinte segundos regulares podem ser acaso */proprio=(a,z)=>{const d=dist(a,z);if(d.length<8)return true;if(!parelho(d))return false;if((ac[z]-ac[a])/(z-a)>=.35||L[z-1].t-L[a].t>=40)return true;let i=a,j=z;while(i>0&&cl[i-1])i--;while(j<n&&cl[j])j++;const m=med(d);return[[i,a],[z,j]].some(([p,q])=>q-p>8&&[1,2,.5].some(k=>Math.abs(m/med(dist(p,q))/k-1)<.05))};
+  const X=[];for(let i=0,j;i<n;i=j){for(j=i;j<n&&cl[j]==cl[i];)j++;if(!cl[i]&&!proprio(i,j)){X.push([i,j]);refeitos.push([L[i].t,L[j-1].t])}}if(!X.length)return Q;
+  // pedaços que ficam: as zonas de antes, cortadas só onde há trecho a refazer
+  const P=[];let u=0;const guarda=(a,z)=>{const o=[];for(let i=a,j;i<z;i=j){for(j=i;j<z&&L[j].z==L[i].z;)j++;const b=L.slice(i,j).map(({t,p})=>({t,p})),w=o[o.length-1];/* sobra pequena demais para ser zona vai com a do lado */if(w&&(b.length<12||w.length<12))w.push(...b);else o.push(b)}P.push(o.filter(b=>b.length>7).map(b=>{const g=fixar(b);return{b,g,click:!!g&&g.dentro>.85&&firme(b,g)&&b[b.length-1].t-b[0].t>25}}))};
+  for(const[a,z]of X){guarda(u,a);u=z}guarda(u,n);
+  // andamento junto da emenda; se ali ele está torto, o do pedaço todo
+  const ivs=b=>b.slice(1).map((x,i)=>x.t-b[i].t),passo=(q,fim)=>{if(q.click)return q.g.per;const d=ivs(fim?q.b.slice(-17):q.b.slice(0,17));return parelho(d)?med(d):med(ivs(q.b))},igual=(a,b,k)=>Math.abs(a/b-1)<k,O=[...P[0]],/* quanto do tempo dele tem o mesmo andamento */certeza=q=>{if(q.click)return 1;const d=ivs(q.b),m=med(d);let s=0,t=0;for(const x of d){t+=x;if(Math.abs(Math.log2(x/m))<.09)s+=x}return s/t};
+  X.forEach(([a,z],k)=>{const E=O[O.length-1],D=P[k+1][0],resto=P[k+1].slice(1);if(!E&&!D){O.push(...P[k+1]);return}let t0=E?E.b[E.b.length-1].t:null,t1=D?D.b[0].t:null;let pe=E&&passo(E,true),pd=D&&passo(D),per=pe||pd,lado=E?'e':'d';
+    if(E&&D){
+      // a mesma contagem antes e depois: quem toca com click atravessa o trecho calmo sem sair dela
+      if((E.click||D.click)&&igual(pe,pd,.012)){const f=(E.click?E:D).g.per,g=fixar([...E.b,...D.b]);if(g&&g.dentro>.85&&igual(g.per,f,.003)){E.b.push(...D.b);E.g=g;E.click=true;O.push(...resto);return}}
+      const ce=certeza(E),cd=certeza(D);if(igual(pe,pd,.06)&&Math.abs(ce-cd)<.2)per=(pe+pd)/2;else if(Math.abs(ce-cd)>=.2){/* um dos vizinhos também está meio torto: vale o outro */if(cd>ce){per=pd;lado='d'}else per=pe}else{/* vizinhos diferentes: vale o andamento que explica melhor o pouco que se ouve ali */const b0=Math.round(t0*QB),b1=Math.round(t1*QB),Y=B.subarray(b0,b1),prova=d=>{const l=trilha(Y,Math.max(8,Math.floor(d*QB*.97)),Math.ceil(d*QB*1.03),1);let v=0;for(const x of l)v+=x.p-pico(b0/QB+x.t+d/2);return v*d};if(prova(pd)>prova(pe)){per=pd;lado='d'}else per=pe}}
+    // vizinho torto, com andamento parecido: as batidas dele são procuradas de novo, perto desse andamento
+    for(const q of[E,D]){if(!q||q.click||certeza(q)>.7||!igual(passo(q,q==E),per,.2))continue;const a=Math.max(0,Math.round(q.b[0].t*QB)-2),l=trilha(B.subarray(a,Math.round(q.b[q.b.length-1].t*QB)+3),Math.max(8,Math.floor(per*QB*.94)),Math.ceil(per*QB*1.06),1).map(x=>({t:x.t+a/QB,p:x.p}));if(l.length>7){q.b=l;q.g=null;q.refeito=true}}t0=E?E.b[E.b.length-1].t:null;t1=D?D.b[0].t:null;if(E)pe=passo(E,true);if(D)pd=passo(D);
+    if(lado=='e'&&E.click&&!(D&&igual(pe,pd,.06)&&!D.click)){O.push(...P[k+1]);return}if(lado=='d'&&D.click){if(E)D.desde=t0+.6*per;O.push(...P[k+1]);return}
+    const m=[],ini=E?t0:Math.max(0,L[0].t),fim=D?t1:L[n-1].t+per;if(E&&D){const c=Math.max(1,Math.round((t1-t0)/per));for(let i=1;i<c;i++)m.push({t:t0+i*(t1-t0)/c,p:.3})}else if(E)for(let t=t0+per;t<fim-.4*per;t+=per)m.push({t,p:.3});else for(let t=t1-per;t>-.02;t-=per)m.unshift({t:Math.max(0,t),p:.3});
+    // o trecho refeito fica com o vizinho do mesmo andamento que não tem click; entre dois com click, é um trecho só dele
+    if(E&&!E.click&&igual(pe,per,.06)){E.b.push(...m);E.g=null;E.refeito=true;O.push(...P[k+1])}else if(D&&!D.click&&igual(pd,per,.06)){D.b.unshift(...m);D.g=null;D.refeito=true;O.push(...P[k+1])}else{if(m.length>7)O.push({b:m,g:null,refeito:true});O.push(...P[k+1])}});
+  // emenda de poucos segundos, quando a banda volta: vai com o trecho refeito ao lado, que tem quase o mesmo andamento
+  for(let i=1;i<O.length;i++){const x=O[i-1],y=O[i],s=q=>q.b[q.b.length-1].t-q.b[0].t;if(x.click||y.click||!(x.refeito||y.refeito)||Math.min(s(x),s(y))>16||!igual(passo(x),passo(y),.08))continue;x.b.push(...y.b);x.g=null;x.refeito=true;O.splice(i--,1)}
+  return O.map(({b,g,click,desde,refeito})=>({b,...(desde!=null?{desde}:{}),...(click?{g,fixa:true}:refeito?{g:fixar(b),fixa:false}:{})}))}
 // ---------- grade: batidas, compassos e BPM de cada trecho ----------
 // {B,D}: batida e tempo 1 ouvidos em cada 20 ms; ve(t): força do ataque dos instrumentos; dur: segundos. novo(T): quanto o acorde muda em cada batida.
 // op: {bpm, fixa, comp, terno, um} impostos pela pessoa
 export function andamento({B,D},ve,dur,op={},novo=T=>T.map(()=>0)){const perto=(a,b)=>Math.abs(a/b-1)<.006;
-  let Q;if(op.bpm){const d=60*QB/op.bpm;Q=[{b:trilha(B,Math.max(10,Math.floor(d*.9)),Math.ceil(d*1.1),1)}]}else Q=pulso(B).flatMap(q=>{if(firme(q.b,fixar(q.b)))return[q];return vizinho(B,degraus(q.b)).map(b=>({b}))});
+  let Q;if(op.bpm){const d=60*QB/op.bpm;Q=[{b:trilha(B,Math.max(10,Math.floor(d*.9)),Math.ceil(d*1.1),1)}]}else Q=pulso(B).flatMap(q=>{if(firme(q.b,fixar(q.b)))return[q];return vizinho(B,degraus(q.b)).map(b=>({b}))});const refeitos=[];if(!op.bpm)Q=calmos(B,Q,refeitos);
   const tudo=Q.flatMap(q=>q.b);if(tudo.length<8)return dur>12?{nada:true}:null;const forca=tudo.reduce((s,b)=>s+b.p,0)/tudo.length;let ouvido=null;
-  Q.forEach((q,k)=>{q.a=k?q.b[0].t:0;q.z=Q[k+1]?Q[k+1].b[0].t:dur;q.g=fixar(q.b);q.fixa=firme(q.b,q.g)});const den=Q.reduce((s,q)=>s+(q.g?q.g.dentro:0)*(q.z-q.a),0)/Q.reduce((s,q)=>s+q.z-q.a,0);
+  Q.forEach((q,k)=>{q.a=k?q.desde??q.b[0].t:0;q.z=Q[k+1]?Q[k+1].desde??Q[k+1].b[0].t:dur;if(!q.g){q.g=fixar(q.b);q.fixa=firme(q.b,q.g)}});const den=Q.reduce((s,q)=>s+(q.g?q.g.dentro:0)*(q.z-q.a),0)/Q.reduce((s,q)=>s+q.z-q.a,0);
   // silêncio, chuva ou fala: as batidas ouvidas são fracas e não formam um pulso
   if(forca<.08||!op.bpm&&forca<.55&&den<.5)return{nada:true};
   // a pessoa mandou manter o BPM dela: a grade fica nele, encaixada nas batidas; se elas indicam outro, avisa qual
@@ -93,7 +125,7 @@ export function andamento({B,D},ve,dur,op={},novo=T=>T.map(()=>0)){const perto=(
     const em=t=>Math.max(ve(t-.012),ve(t),ve(t+.012));let d2=0,d3=0;T.forEach((t,i)=>{const p=(T[i+1]??t+60/bpm)-t;d2+=em(t+p/2)+.5*(em(t+p/4)+em(t+.75*p));d3+=em(t+p/3)+em(t+2*p/3)});terno=d3>d2*1.3&&bpm<100}
   const ritmo=[{b:0,bpm:Q[0].bpm,fixa:Q[0].fixa}];
   if(Q.length>1){let S=Q[0].T;Q.slice(1).forEach((q,k)=>{const[a]=dv[k+1];let f=0;while(((a+f-e.ps[k+1])%comp+comp)%comp)f++;const r=emendar(S,um,comp,q.T,f);S=r.T;ritmo.push({b:r.i-um,bpm:q.bpm,fixa:q.fixa})});T=S}
-  return{T,um,comp,terno,bpm,fixa:Q.length<2&&Q[0].fixa,forca,confianca:maior.g?maior.g.dentro:0,ouvido,ritmo:ritmo.map(x=>({...x,bpm:Math.round(x.bpm*1000)/1000}))}}
+  return{T,um,comp,terno,bpm,fixa:Q.length<2&&Q[0].fixa,forca,confianca:maior.g?maior.g.dentro:0,ouvido,refeitos,ritmo:ritmo.map(x=>({...x,bpm:Math.round(x.bpm*1000)/1000}))}}
 // Junta as batidas N, que começam noutro andamento, depois das batidas S. f: qual de N é o primeiro tempo 1. O compasso antes da emenda pode ficar incompleto:
 // as batidas dele (ou as dos dois últimos) são espalhadas para o tempo 1 do trecho novo cair no começo de um compasso
 export function emendar(S,um,comp,N,f){const al=N[f];let ld=S.length-1;const u=Math.min(8,S.length-1),passo=u>0?(S[S.length-1]-S[S.length-1-u])/u:.5;
@@ -135,5 +167,12 @@ export function ritmoDe(T,um,comp){const L=degraus(T.map(t=>({t,p:1}))),o=[];let
 // metade ou dobro do BPM de um trecho, com as mesmas batidas: some uma em cada duas, ou entra uma no meio. O tempo 1 fica onde estava
 export function multiplicar(g,k,f){const{T,um,comp:C,ritmo:R}=g,a=k?R[k].b+um:0,z=R[k+1]?R[k+1].b+um:T.length,x=T.slice(a,z),u=k?0:um,N=[];let p=0;if(f==2)x.forEach((t,i)=>{if(i==u)p=N.length;N.push(t);const s=x[i+1]??(R[k+1]?T[z]:null);if(s!=null)N.push((t+s)/2)});else x.forEach((t,i)=>{if((i-u)%2)return;if(i==u)p=N.length;N.push(t)});
   const q={bpm:R[k].bpm*f,fixa:R[k].fixa};if(!k)return depois(N,p%C,C,T,um,R,0,[{...q,b:0}]);const r=emendar(T.slice(0,a),um,C,N,0);return depois(r.T,um,C,T,um,R,k,[...R.slice(0,k),{...q,b:r.i-um}])}
+// música lida antes de o app cuidar dos trechos calmos. at: o que a rede ouviu; g: a grade de agora. Devolve a grade com esses trechos refeitos, ou null: não há o que mudar, ou a pessoa já acertou à mão
+export function semTortos(at,g,dur){if(!at?.N||g.T.length<40)return null;const pico=t=>{const i=Math.round(t*QB);let m=0;for(let j=-2;j<=2;j++)m=Math.max(m,at.N[i+j]||0);return m},r=andamento(at,at.ve,dur,{comp:g.comp},T=>T.map(pico));if(!r||r.nada||!r.refeitos.length)return null;
+  const dentro=t=>r.refeitos.some(([a,z])=>t>a-1&&t<z+1),perto=(L,t)=>{let a=0,z=L.length;while(a<z){const k=(a+z)>>1;if(L[k]<t)a=k+1;else z=k}return Math.min(Math.abs((L[a]??1e9)-t),Math.abs((L[a-1]??-1e9)-t))<.07},uns=q=>q.T.filter((_,i)=>((i-q.um)%q.comp+q.comp)%q.comp==0),igual=(A,L)=>{const f=A.filter(t=>!dentro(t));return!f.length||f.filter(t=>perto(L,t)).length>=.85*f.length};
+  // onde a música tem batida clara, as duas leituras têm de concordar. No trecho calmo, a de agora tem de estar mesmo torta; se está certinha e fixa, foi a pessoa que acertou
+  if(!igual(g.T,r.T)||!igual(uns(g),uns(r)))return null;let tortos=0;for(const[a,z]of r.refeitos){const l=g.T.filter(t=>t>a-.1&&t<z+.1);if(!parelho(l.slice(1).map((t,i)=>t-l[i])))tortos++;else if(g.ritmo?.findLast(x=>(g.T[x.b+g.um]??0)<=(a+z)/2)?.fixa)return null}return tortos?r:null}
+// o que ficou guardado com a música, pronto para usar. x: {B, D, N, e, fr}
+export const abrirBatidas=x=>({B:soltar(x.B),D:soltar(x.D),N:x.N?Float32Array.from(x.N,v=>v/255):null,ve:t=>{const p=t*x.fr,i=Math.floor(p),q=p-i;return((x.e[i]||0)*(1-q)+(x.e[i+1]||0)*q)/32}});
 // o que a rede ouviu, um byte por quadro: pequeno para guardar com a música, e o BPM pode ser acertado depois sem ouvir tudo de novo
 export const apertar=x=>Uint8Array.from(x,v=>Math.max(0,Math.min(255,Math.round((v+8)*16)))),soltar=u=>Float32Array.from(u,v=>v/16-8);
