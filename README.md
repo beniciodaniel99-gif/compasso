@@ -28,7 +28,7 @@ A página [Instalar](https://beniciodaniel99-gif.github.io/compasso/instalar/) m
 
 - **Computador:** abra no Chrome ou Edge e clique em Instalar.
 - **Android:** abra no Chrome e toque em Instalar.
-- **iPhone:** abra no Safari, toque em Compartilhar e em "Adicionar à Tela de Início". Importe as músicas depois disso, já dentro do app instalado.
+- **iPhone:** abra no Safari. No iOS 27, toque nos três risquinhos, à esquerda do endereço; no iOS 26, nos três pontos, à direita. Depois, Compartilhar e "Adicionar à Tela de Início". Traga as músicas depois disso, já dentro do app instalado.
 
 Na primeira vez, deixe o app aberto com internet. Em Ajustes, "Instalar", aparecem dois avisos: "Pronto para abrir e tocar sem internet", em segundos, e "Pronto para separar e analisar músicas sem internet", depois que os motores (58 MB) terminam de baixar. Se a internet cair, o download continua de onde parou.
 
