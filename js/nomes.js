@@ -3,7 +3,7 @@ const semAc=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,''),chave=s=>
 // rótulos que os vídeos e os arquivos trazem, e que não são nome de nada
 const ROT='ao vivo|live|clipe|videoclipe|v[ií]deo|[áa]udio|lyrics?|letras?|legendad[oa]|oficial|official|visualizer|hd|hq|4k|full album|dvd|cifras?|remaster(?:ed|izad[oa])?|cifra ?club|tutorial|webclipe',
   ENTRE=new RegExp(`\\s*[(\\[{][^)\\]}]*\\b(?:${ROT})\\b[^)\\]}]*[)\\]}]`,'gi'),SO=new RegExp(`^(?:(?:${ROT}|com|em|a|o|e|de|do|da|music|completo|completa|\\d{4})\\s*)+$`,'i'),
-  // no fim de um pedaço: "Tempo de Festa Ao Vivo em Brasília", "Nada Mais Clipe Oficial"
+  // no fim de um pedaço: "Canção Nova Ao Vivo em Brasília", "Rio Fundo Clipe Oficial"
   FIM=/\s+(?:ao vivo(?:\s+(?:em|no|na|de)\s.+)?|(?:v[ií]deo ?|web ?)?clipe(?: oficial)?|(?:v[ií]deo|[áa]udio|lyric|lyrics|official|oficial)(?:\s+(?:oficial|official|video|v[ií]deo|audio|music|com|letra|clipe|lyric))*|com letra|legendad[oa]|playback com letra|live|hd|hq|4k)\s*$/i,
   // "part. Fulano", "feat. Beltrano"
   PART=/\s*[([{]?\s*\b(?:part(?:\.|icipa[cç][aã]o(?: especial)?(?: de)?:?)|feat\.?|ft\.|com participa[cç][aã]o de)\s.*$/i,

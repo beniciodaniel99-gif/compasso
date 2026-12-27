@@ -68,8 +68,10 @@ export function porGrade(m,r){const g=grade(m),gk0=marcaGrade(m),em=(b,x,v)=>x.e
 // seções com início/fim em batidas e amostras. As divisas são arredondadas para baixo: para cima, a batida do tempo 1 ficaria fora da seção e o click sumiria.
 // A última seção pode acabar no meio de um compasso; bfC e fimC marcam o compasso inteiro mais próximo, usado para repetir, saltar ou seguir para outra seção.
 // Uma divisa no ponto exato fica na amostra dela. bi e bf são sempre a primeira batida que soa dali em diante; vi e vf, a altura exata, com a parte quebrada; bg e bgf, o tempo 1 mais perto, por onde a guia conta.
+// música sem seção nenhuma (cópia antiga ou incompleta): toca inteira, como uma seção só
+const SEM=[{id:'toda',tipo:'introducao',compasso:0}],secoesDe=m=>m.secoes?.length?m.secoes:SEM;
 export function trechos(m,r=1,g=grade(m,r)){const C=m.comp,em=x=>x.pos!=null?Math.round(x.pos/r):Math.floor(g.b[g.o+x.compasso*C]),prim=p=>{let a=0,z=g.b.length-1;while(a<z){const q=(a+z)>>1;if(g.b[q]<p-.5)a=q+1;else z=q}return a},um=v=>g.o+Math.round((v-g.o)/C)*C;
-  const fim=Math.round(fimMusica(m)/r),S=[...m.secoes].sort((a,b)=>a.compasso-b.compasso).filter((x,i)=>!i||(x.pos!=null?em(x):g.b[g.o+x.compasso*C])<fim-441);let bfim=g.b.findIndex((p,i)=>i>=g.o&&p>=fim-SR*.05);if(bfim<0)bfim=g.b.length-1;
+  const fim=Math.round(fimMusica(m)/r),S=[...secoesDe(m)].sort((a,b)=>a.compasso-b.compasso).filter((x,i)=>!i||(x.pos!=null?em(x):g.b[g.o+x.compasso*C])<fim-441);let bfim=g.b.findIndex((p,i)=>i>=g.o&&p>=fim-SR*.05);if(bfim<0)bfim=g.b.length-1;
   const inteiro=(bi)=>{let k=bi;while(g.b[k+1]!=null&&g.b[k+1]<=fim)k++;const v=k+(g.b[k+1]!=null?(fim-g.b[k])/(g.b[k+1]-g.b[k]):0);let bfC=bi+Math.max(1,Math.round((v-bi)/m.comp))*m.comp;while(bfC>bi+m.comp&&g.b[bfC+m.comp]==null)bfC-=m.comp;return g.b[bfC]==null?{}:{bfC,fimC:Math.floor(g.b[bfC]),fimD:Math.floor(g.b[bfC+m.comp]??g.b[bfC])}};
   const N=nomesDe(m);return S.map((s,i)=>{const pr=S[i+1],ini=em(s),bi=s.pos!=null?prim(ini):g.o+s.compasso*C,f=pr?em(pr):fim,bf=pr?pr.pos!=null?prim(f):g.o+pr.compasso*C:Math.max(bi+1,bfim),vi=s.pos!=null?batidaDe(g,ini):bi,vf=pr&&pr.pos==null?bf:batidaDe(g,f),t=pr||s.pos!=null?{}:inteiro(bi);
     return{...s,...N.get(s.id),ult:!pr,bi,bf,ini,fim:f,vi,vf,bg:um(vi),bgf:pr||s.pos!=null?um(vf):t.bfC??bf,...t}}).filter(s=>s.fim>s.ini&&s.ini<fim)}
@@ -77,12 +79,12 @@ export function rotulo(s){return s.nome||(TIPOS[s.tipo]||[s.tipo])[0]}
 // Mini trechos: uma seção pode ter partes. A parte é uma seção com p:1, que começa no meio da anterior e é dela: mesmo tipo e mesma cor.
 // Sem nome próprio, as partes são A, B, C (Verso 1A, Refrão B). A divisa pode cair em qualquer ponto; nos saltos e nas repetições, quem mantém o tempo é o motor.
 const letra=k=>k<26?String.fromCharCode(65+k):String(k+1);
-export const ordenadas=m=>[...m.secoes].sort((a,b)=>a.compasso-b.compasso);
+export const ordenadas=m=>[...secoesDe(m)].sort((a,b)=>a.compasso-b.compasso);
 export function gruposDe(m){const L=[];for(const s of ordenadas(m))s.p&&L.length?L[L.length-1].push(s):L.push([s]);return L}
 // id → tipo (o da seção inteira), base (nome da seção), cheio (nome a mostrar), curto (só a parte), parte (ordem dela), partes (quantas são), cab (id da seção)
 export function nomesDe(m){const o=new Map();for(const g of gruposDe(m)){const c=g[0],b=rotulo(c),n=g.length,cola=/\d$/.test(b)?'':' ';g.forEach((s,k)=>{const v=(k?s.nome:c.nomeA)||k&&s.fala!=c.tipo&&FALAS[s.fala]||'',curto=n>1?v||letra(k):'';o.set(s.id,{tipo:c.tipo,base:b,cheio:n>1?v||b+cola+letra(k):b,curto,letra:n>1&&!v?letra(k):'',parte:k,partes:n,cab:c.id})})}return o}
 // divide a seção em que cai o compasso c (com pos, o ponto exato na gravação); devolve a parte nova, ou null se já há uma divisa ali
-export function dividirSecao(m,c,pos=null){const L=ordenadas(m);if(!(c>0)||L.some(s=>s.compasso==c))return null;const v=L.filter(s=>s.compasso<c).pop();if(!v)return null;const cab=gruposDe(m).find(g=>g.includes(v))[0],n={id:id(),tipo:cab.tipo,compasso:c,p:1,...(pos!=null?{pos}:{})};if(v.mudas?.length)n.mudas=[...v.mudas];if(cab.guia===false)n.guia=false;m.secoes.push(n);return{nova:n,velha:v}}
+export function dividirSecao(m,c,pos=null){if(!m.secoes?.length)m.secoes=[{...SEM[0],id:id()}];const L=ordenadas(m);if(!(c>0)||L.some(s=>s.compasso==c))return null;const v=L.filter(s=>s.compasso<c).pop();if(!v)return null;const cab=gruposDe(m).find(g=>g.includes(v))[0],n={id:id(),tipo:cab.tipo,compasso:c,p:1,...(pos!=null?{pos}:{})};if(v.mudas?.length)n.mudas=[...v.mudas];if(cab.guia===false)n.guia=false;m.secoes.push(n);return{nova:n,velha:v}}
 // a seção ou parte s deixa de existir e o trecho dela passa para a anterior. Se ela tinha partes, a primeira vira a seção
 export function juntarSecao(m,s){const g=gruposDe(m).find(g=>g.includes(s));if(!g)return;if(g[0]===s&&g[1]){const n=g[1];delete n.p;n.tipo=s.tipo;if(n.nome)n.nomeA=n.nome;n.nome=s.nome;if(!n.nome)delete n.nome;delete n.fala;if(s.mus)n.mus??=s.mus;if(s.guia===false)n.guia=false;else delete n.guia}m.secoes=m.secoes.filter(x=>x!==s)}
 // ---------- medley ----------
@@ -126,7 +128,7 @@ export function pedacosDeTodas(l){if(!l.some(f=>f.ped))return null;const P=[...n
 export function silencios(f,n,r=1){if(!f.ped)return null;const L=f.ped,o=[];L.forEach((x,k)=>{if(!x.m)return;const a=Math.round(x.a/r),z=Math.round((L[k+1]?.a??n)/r),u=o[o.length-1];if(u&&u[1]==a)u[1]=z;else o.push([a,z])});return o.length?o:null}
 export const cor=s=>(TIPOS[s.tipo]||[0,0,'#cdcac4'])[2];
 export const abrev=s=>(TIPOS[s.tipo]||['','•'])[1];
-export function ordem(m,it){const l=(it&&it.arranjo)||m.arranjo;const ok=l&&l.filter(x=>m.secoes.some(s=>s.id==x));return ok&&ok.length?ok:[...m.secoes].sort((a,b)=>a.compasso-b.compasso).map(s=>s.id)}
+export function ordem(m,it){const l=(it&&it.arranjo)||m.arranjo;const ok=l&&l.filter(x=>m.secoes.some(s=>s.id==x));return ok&&ok.length?ok:[...secoesDe(m)].sort((a,b)=>a.compasso-b.compasso).map(s=>s.id)}
 export const razao=(m,it)=>it&&it.bpm?it.bpm/m.bpm:1;
 // a versão que é a própria gravação, sem mexer no som
 export const comoGravado=m=>({semis:-(m.sobe||0)||0,bpm:null});
@@ -137,7 +139,7 @@ const mk=new WeakMap(),marcaB=l=>{let v=mk.get(l);if(!v){let s=0;l.forEach((t,i)
 export const marcaGrade=m=>[m.bpm,m.comp,m.t0,m.um||0,m.batidas?marcaB(m.batidas):''].join('|');
 // tudo o que o motor precisa para tocar um item
 export function montar(m,it={},cfg={}){const r=razao(m,it),g=grade(m,r),T=trechos(m,r,g),por=Object.fromEntries(T.map(t=>[t.id,t])),ch=chaveVar(m,it),so=ch!=m.id&&Math.abs(r-1)<1e-4;
-  const rota=ordem(m,it).map(k=>por[k]).filter(Boolean).map((s,i,L)=>({sid:s.id,tipo:s.tipo,nome:s.cheio,base:s.base,curto:s.curto,letra:s.letra,cab:s.cab,parte:s.parte,partes:s.partes,/* continua a parte de antes, sem corte: a guia não anuncia */liso:!!s.parte&&!s.fala&&L[i-1]?.cab==s.cab&&L[i-1].parte==s.parte-1,ini:s.ini,fim:s.fim,bi:s.bi,bf:s.bf,vi:s.vi,vf:s.vf,bg:s.bg,bgf:s.bgf,bfC:s.bfC,fimC:s.fimC,fimD:s.fimD,ult:s.ult,/* 'secao', ou o nome de um tipo guardado por uma versão anterior: o da seção, seja qual for agora */voz:FALAS[s.fala]?s.fala:s.tipo,guia:s.guia!==false,mudas:s.mudas&&s.mudas.length?s.mudas:null,midi:s.midi||null}));
+  const rota=ordem(m,it).map(k=>por[k]).filter(Boolean).map((s,i,L)=>({sid:s.id,tipo:s.tipo,nome:s.cheio,base:s.base,curto:s.curto,letra:s.letra,cab:s.cab,parte:s.parte,partes:s.partes,/* continua a parte de antes, sem corte: a guia não anuncia */liso:!!s.parte&&!s.fala&&L[i-1]?.cab==s.cab&&L[i-1].parte==s.parte-1,ini:s.ini,fim:s.fim,bi:s.bi,bf:s.bf,vi:s.vi,vf:s.vf,bg:s.bg,bgf:s.bgf,bfC:s.bfC,fimC:s.fimC,fimD:s.fimD,ult:s.ult,/* 'secao', ou o nome de um tipo guardado por uma versão anterior: o da seção, seja qual for agora */voz:FALAS[s.fala]?s.fala:s.tipo,guia:s.guia!==false,mudas:s.mudas&&s.mudas.length?s.mudas:null,midi:s.midi||null,/* ao entrar aqui: 1 liga o pad, 0 desliga; e o recado escrito para quem toca */pad:s.pad??null,aviso:s.aviso||'',laco:s.laco?1:0}));
   const mx=(it.mix||{}),fx=m.faixas.map(f=>{const o={...f,...(mx[f.id]||{})};return{id:f.id,tipo:f.id.replace(/\d+$/,''),chave:so&&/^(bateria|percussao|loop)/.test(f.id)?m.id:ch,g:o.g??1,pan:o.pan||0,mudo:!!o.mudo,solo:!!o.solo,sil:silencios(f,m.n,r)}});
   if(m.secoes.some(s=>s.pos!=null)){const N=Math.round(m.n/r);for(const s of rota)s.ate=Math.min(N,Math.max(s.fim,Math.floor(g.b[Math.min(g.b.length-1,s.bf+m.comp)])))}
   return{n:Math.round(m.n/r),gr:g,rota,fx,chave:ch,r,acordes:m.acordes||[],gk:marcaGrade(m),bpm:it.bpm||m.bpm,ritmo:ritmos(m).map(x=>({b:x.b,bpm:x.bpm*r})),comp:m.comp,semis:it.semis||0,tons:tonsPara(m,it,r),pede:{semis:it.semis||0,tons:it.tons}}}

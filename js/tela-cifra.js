@@ -14,7 +14,8 @@ const escrita=c=>tomDe(c.forma||c.tom);
 const curto=x=>{x=((x%12)+12)%12;return x>6?x-12:x},tomOuv=m=>m.tomO||m.tom;
 // nomes ouvidos, escritos no tom da música
 const noTom=(m,l)=>m.desv?l.map(a=>({...a,nome:transpor(a.nome,-m.desv,tomOuv(m))})):l;
-const semitons=k=>`${Math.abs(k)} ${Math.abs(k)>1?'semitons':'semitom'}`,poeTom=(m,o)=>{Object.assign(m,o);for(const k of['sobe','desv'])if(!m[k])delete m[k]};
+const semitons=k=>`${Math.abs(k)} ${Math.abs(k)>1?'semitons':'semitom'}`,// num medley, o tom em que cada música foi ouvida anda junto com o nome dos acordes; o que a pessoa disse à mão fica
+  andaMus=(m,d)=>{if(d)for(const s of m.secoes)if(s.mus&&!s.mus.mao)s.mus={...s.mus,r:((s.mus.r+d)%12+12)%12}},poeTom=(m,o)=>{const d0=m.desv||0;Object.assign(m,o);for(const k of['sobe','desv'])if(!m[k])delete m[k];andaMus(m,(m.desv||0)-d0)};
 // diferença, em centésimos de semitom, entre o tom em que a gravação soa e o da cifra. Até 60, é a mesma nota numa gravação fora da afinação
 const fora=(m,e)=>100*e+(m.afin||0);
 const fraseSobe=m=>m.sobe?`A gravação soa em ${nomeTom(tomOuv(m))}: o app toca ${semitons(m.sobe)} ${m.sobe>0?'acima':'abaixo'}, para sair em ${nomeTom(m.tom)}.`:'';
@@ -26,7 +27,7 @@ export function noTomDaGravacao(m){poeTom(m,{tom:tomOuv(m),desv:0,sobe:0,tomDe:'
 export function noTomDaCifra(m){acertaTom(m,{manda:1});refazNomes(m)}
 const refazNomes=m=>{const c=m.cifra;if(c.usa&&c.vez.length)usarAcordes(m);else m.acordes=noTom(m,paraBat(m,c.ouv))};
 // a pessoa escolheu o tom na lista. Se os acordes só cabem nele andando junto, é porque o app ouviu tudo no tom errado: eles andam. Devolve true se andaram
-export function tomNaMao(m,t){const a=m.tom,A=m.acordes||[];m.tomO??=a;m.tom=t;m.tomDe='mao';if(!a||!t||!A.length)return false;const d=curto(a.m==t.m?t.r-a.r:t.m?t.r-a.r+3:t.r-a.r-3);if(!d)return false;const L=A.map(x=>({...x,nome:transpor(x.nome,d,a)}));if(cabeNoTom(L.map(x=>x.nome),t)<cabeNoTom(A.map(x=>x.nome),t)+.2)return false;m.acordes=L;m.desv=curto((m.desv||0)-d)||undefined;return true}
+export function tomNaMao(m,t){const a=m.tom,A=m.acordes||[];m.tomO??=a;m.tom=t;m.tomDe='mao';if(!a||!t||!A.length)return false;const d=curto(a.m==t.m?t.r-a.r:t.m?t.r-a.r+3:t.r-a.r-3);if(!d)return false;const L=A.map(x=>({...x,nome:transpor(x.nome,d,a)}));/* desfazendo uma troca de nome feita antes, os acordes voltam sempre */if(!(m.desv&&curto(m.desv-d)==0)&&cabeNoTom(L.map(x=>x.nome),t)<cabeNoTom(A.map(x=>x.nome),t)+.2)return false;andaMus(m,d);m.acordes=L;m.desv=curto((m.desv||0)-d)||undefined;return true}
 // quantos semitons há dos acordes escritos aos ouvidos: o deslocamento em que os dois mais concordam
 function melhorSemis(m){const c=m.cifra;let b=null;for(let s=0;s<12;s++){const v=mistura({linhas:c.linhas,vez:c.vez,semis:s,tomE:escrita(c)},{...batidas(m),tom:tomOuv(m),acordes:paraBat(m,c.ouv)}).bate+(s==((c.semis||0)+12)%12?.03:0);if(!b||v>b[1])b=[s,v]}c.semis=b[0];c.bate=Math.min(1,b[1])}
 // ---------- grade da música, em segundos ----------
@@ -97,7 +98,7 @@ function usarAcordes(m,l,de,ate){const c=m.cifra,ja=c.usa&&de!=null;c.usa=1;cons
 function voltarAcordes(m){m.cifra.usa=0;m.acordes=noTom(m,paraBat(m,m.cifra.ouv))}
 // o app escutou a música de novo: os acordes ouvidos mudaram, e a cifra continua valendo por cima
 export function cifraDepoisDeAnalisar(m){const c=m.cifra;m.tomO=m.tom;delete m.desv;if(!c){delete m.sobe;delete m.tomDe;return}c.ouv=paraSeg(m,m.acordes||[]);if(c.vez.length)melhorSemis(m);if(m.tomDe=='mao')delete m.tomDe;if(!acertaTom(m))delete m.sobe;if(c.usa&&c.vez.length)usarAcordes(m);else m.acordes=noTom(m,m.acordes||[])}
-// as seções passam a ser as partes da cifra. O que estava combinado em cada seção antiga (faixas mudas, guia calada, MIDI) passa para a que fica no lugar dela
+// as seções passam a ser as partes da cifra. O que estava combinado em cada seção antiga (faixas mudas, guia calada, MIDI, recado, pad, repetição e onde começa outra música do medley) passa para a que fica no lugar dela
 function usarPartes(m){const g=grade(m),v=new Set(),o=[],V=[...m.secoes].sort((a,b)=>a.compasso-b.compasso);
   for(const p of m.cifra.partes||[]){let k=g.b.findIndex(b=>b>=p.t*SR-SR*.2);if(k<0)continue;const c=Math.max(0,Math.round((k-g.o)/m.comp));if(v.has(c))continue;v.add(c);o.push({id:id()+o.length,tipo:p.tipo||'verso',compasso:c,...(p.tipo?{}:{nome:p.nome.slice(0,24)})})}
   if(!o.length)return false;if(!v.has(0))o.push({id:id()+'i',tipo:'introducao',compasso:0});o.sort((a,b)=>a.compasso-b.compasso);
@@ -105,7 +106,9 @@ function usarPartes(m){const g=grade(m),v=new Set(),o=[],V=[...m.secoes].sort((a
   const fim=(L,k)=>L[k+1]?.compasso??1e6;o.forEach((s,k)=>{let q=null,mx=0;V.forEach((a,j)=>{const t=Math.min(fim(o,k),fim(V,j))-Math.max(s.compasso,a.compasso);if(t>mx){mx=t;q=a}});if(q?.mudas?.length)s.mudas=[...q.mudas];if(q?.guia===false)s.guia=false});
   // comando MIDI: vai para a seção nova que começa mais perto, até 4 compassos dali; cada uma recebe um só
   const par=V.filter(a=>a.midi).flatMap(a=>o.map(s=>[Math.abs(s.compasso-a.compasso),a,s])).filter(x=>x[0]<=4).sort((x,y)=>x[0]-y[0]),foi=new Set();for(const[,a,s]of par)if(!foi.has(a)&&!s.midi){s.midi=a.midi;foi.add(a)}
-  const sem=V.filter(a=>a.midi&&!foi.has(a));if(sem.length)avisar(`O comando MIDI de ${sem.map(rotulo).join(', ')} ficou sem lugar: nenhuma parte da cifra começa perto dali.`,1);m.secoes=o;m.arranjo=null;return true}
+  const sem=V.filter(a=>a.midi&&!foi.has(a));if(sem.length)avisar(`O comando MIDI de ${sem.map(rotulo).join(', ')} ficou sem lugar: nenhuma parte da cifra começa perto dali.`,1);
+  // recado, pad e repetição: para a que começa a até 2 compassos. Outra música do medley: também; se nenhuma começa ali, a divisa antiga fica
+  const perto=(a,n)=>o.map(s=>[Math.abs(s.compasso-a.compasso),s]).sort((x,y)=>x[0]-y[0])[0]?.[0]<=n?o.map(s=>[Math.abs(s.compasso-a.compasso),s]).sort((x,y)=>x[0]-y[0])[0][1]:null;for(const a of V){const s=perto(a,2);if(s){if(a.aviso)s.aviso??=a.aviso;if(a.pad!=null)s.pad??=a.pad;if(a.laco)s.laco=1}if(a.mus){const q=perto(a,1);if(q&&q.compasso&&!q.mus)q.mus=a.mus;else if(!q){const{p,...x}=a;o.push(x)}}}o.sort((a,b)=>a.compasso-b.compasso);m.secoes=o;m.arranjo=null;return true}
 // ---------- desenho de uma linha ----------
 // palavras que não quebram, cada acorde em cima da sílaba dele
 export function linhaHTML(l,troca){const A=l.a||[];if(!l.l||!l.l.trim())return`<span class="so">${A.map(([,n],j)=>`<b data-j="${j}">${esc(troca(n))}</b>`).join('')}</span>`;if(!A.length)return`<span class="sa${l.n?' nt':''}">${esc(l.l.trim())}</span>`;const t=l.l.padEnd(Math.max(...A.map(a=>a[0]))+1);let h='',j=0;

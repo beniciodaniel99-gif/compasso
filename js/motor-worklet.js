@@ -4,7 +4,7 @@ const BL=65536,XF=882,CALA=350; // bloco de áudio; emenda de 20 ms nos saltos; 
 // vi e vf: onde o trecho começa e acaba, em batidas, com a parte quebrada quando a divisa não caiu numa batida; bg e bgf: o tempo 1 mais perto, por onde a guia conta
 const comAltura=R=>{for(const s of R){s.vi??=s.bi;s.vf??=s.bf;s.bg??=s.bi;s.bgf??=s.bfC??s.bf}return R},comFim=c=>{if(c){c.vf??=c.bf;c.bg??=c.bf}return c||null};
 class Deck{constructor(){this.zera()}
-  zera(){this.fx=[];this.n=0;this.gr=null;this.rota=[];this.i=0;this.pos=0;this.toca=false;this.loop=0;this.la=0;this.lz=0;this.salto=null;this.entraEm=null;this.xf=null;this.entra=XF;this.porta=0;this.portaAlvo=0;this.bi=0;this.fade=1;this.fadeAlvo=1;this.fadePasso=0;this.semClick=false;this.trans=null;this.encerra=false;this.disparou=false;this.faltas=0;this.falt=[];this.ver=0;this.cont=null;this.sobra=null;this.morre=false;this.acabou=false;this.ag=null}
+  zera(){this.segura=0;this.fx=[];this.n=0;this.gr=null;this.rota=[];this.i=0;this.pos=0;this.toca=false;this.loop=0;this.la=0;this.lz=0;this.salto=null;this.entraEm=null;this.xf=null;this.entra=XF;this.porta=0;this.portaAlvo=0;this.bi=0;this.fade=1;this.fadeAlvo=1;this.fadePasso=0;this.semClick=false;this.trans=null;this.encerra=false;this.disparou=false;this.faltas=0;this.falt=[];this.ver=0;this.cont=null;this.sobra=null;this.morre=false;this.acabou=false;this.ag=null}
   get seg(){return this.cont||this.rota[this.i]}
   // próxima batida em ou depois de p
   // posição da batida k; na contagem, a dela, que pode ter outro andamento
@@ -30,7 +30,7 @@ class Motor extends AudioWorkletProcessor{
     case'bloco':if(D.ver==m.ver){if(D.fx[m.k])D.fx[m.k].b[m.i]=m.a||0}else if(m.ver>D.ver){const l=this.cedo.get(m.ver)||[];if(l.length<400)l.push(m);this.cedo.set(m.ver,l)}break;
     case'soltar':if(D.ver==m.ver)for(const i of m.l)for(const f of D.fx)delete f.b[i];break;
     case'fx':{const f=D.fx[m.k];if(!f)break;const a='sil'in m.v&&D.toca?this.vale(f.sil,D.pos,D.n):0;Object.assign(f,m.v);if('sil'in m.v&&D.toca&&this.vale(f.sil,D.pos,D.n)!=a){f.cv=a;f.cq=CALA}break}
-    case'rota':{D.rota=comAltura(m.rota);if(m.i!=null)D.i=m.i;D.salto=null;break}
+    case'rota':{this.calar(D);D.rota=comAltura(m.rota);if(m.i!=null)D.i=D.ent=m.i;D.salto=null;D.loop=0;D.la=D.lz=D.i;break}
     // mesma música e mesmo áudio, com outra grade de batidas: continua de onde está
     case'grade':{this.calar(D);D.gr=m.gr;D.rota=comAltura(m.rota);const i=m.rota.findIndex(r=>D.pos<r.fim-1);D.i=i<0?m.rota.length-1:i;D.cont=null;D.salto=null;D.loop=0;D.entraEm=null;D.disparou=false;D.achaBatida(D.pos);break}
     case'posicao':this.calar(D);for(const f of D.fx)f.cq=0;D.xf=D.toca&&D.porta>0?{p:D.pos,r:XF}:null;D.pos=m.pos;D.i=m.i;D.cont=comFim(m.cont);D.entraEm=m.entra??null;D.entra=D.toca?0:XF;D.fade=D.fadeAlvo=1;D.semClick=false;D.morre=D.encerra=false;D.acabou=false;D.salto=null;this.volta(D);D.ent=D.i;this.confere(D);D.achaBatida(D.pos);break;
@@ -39,8 +39,10 @@ class Motor extends AudioWorkletProcessor{
     case'ativo':this.at=m.d;break;
     case'salto':if(D.cont&&D.toca){if(m.v&&D.rota[m.v.i]&&!m.v.rel){D.i=m.v.i;D.ent=D.i;this.confere(D);const b=m.v.bi!=null?D.gr.b[m.v.bi]:null;D.entraEm=b!=null?Math.floor(b):null;this.acertaCont(D)}D.salto=null;break} // na contagem, escolhe em qual seção ela vai entrar
       if(m.v&&m.v.rel){const A=D.salto,v=m.v;v.i=D.i;if(A&&A.quando=='mesmo'){if(A.rel){v.rel+=A.rel;if(!v.rel){D.salto=null;break}}else{v.i=A.i;v.bi=(A.bi??D.rota[A.i].bi)+v.rel*D.gr.comp;v.rel=0;this.cabe(D,v)}}}
-      D.salto=m.v&&D.rota[m.v.i]?{i:m.v.i,quando:m.v.quando,em:null,bi:m.v.bi??null,rel:m.v.rel||0}:null;if(D.salto&&D.salto.quando!='fim'){this.marcaSalto(D);if(D.salto.em!=null)this.calar(D)}break;
+      D.salto=m.v&&D.rota[m.v.i]?{i:m.v.i,quando:m.v.quando,em:null,bi:m.v.bi??null,rel:m.v.rel||0,volta:!!m.v.volta}:null;if(D.salto&&D.salto.quando!='fim'){this.marcaSalto(D);if(D.salto.em!=null)this.calar(D)}break;
     case'loop':D.loop=m.v;D.la=m.a??D.i;D.lz=m.z??D.i;this.confere(D);break; // de la até lz: um trecho só, ou todas as partes da seção
+    // só o click: a contagem se repete até a pessoa mandar a banda entrar. 1: segura; 2: conta mais uma vez, com a guia, e entra
+    case'segura':D.segura=m.v;break;
     case'fade':/* ia acabar antes do fim, e a banda foi levantada de novo: a música segue, com click e guia */if(m.v>0&&D.encerra){D.semClick=D.morre=D.encerra=false;if(!D.disparou)this.port.postMessage({t:'voltou',d:m.d})}D.fadeAlvo=m.v;D.fadePasso=1/(Math.max(.02,m.s)*sampleRate);break;
     case'trans':/* o aviso de fim era do pad: outra passagem escolhida nos últimos segundos ainda vale */if(D.trans?.tipo=='pad'&&m.v?.tipo!='pad'&&D.toca)D.disparou=false;D.trans=m.v;break;
     // acaba antes do fim: a banda abaixa, o click para, e depois é como se a música tivesse chegado ao fim
@@ -109,7 +111,7 @@ class Motor extends AudioWorkletProcessor{
     // a palavra da próxima batida começa um pouco antes: é a sílaba forte, e não a consoante, que cai na batida
     let w=null;if(prox<lim-.5)w=this.dizer(D,k+1);else if(!D.salto&&!(D.loop&&D.i>=D.lz)){/* primeira batida da seção que vem em seguida */const c=D.cont,R=D.rota;if(c){if(R[D.i].bi==k+1){D.cont=null;w=this.dizer(D,k+1);D.cont=c}}else if(R[D.i+1]&&R[D.i+1].bi==k+1){D.i++;w=this.dizer(D,k+1);D.i--}}const pc=w&&this.pc[w[0]]||0;if(pc>0&&pc<sub*.7){D.ag=k+1;this.toca1(this.voz[w[0]],off+Math.round(sub-pc),w[1],'guia',D)}}
   // o que a guia fala na batida k: [palavra, volume]. Ela conta por compassos inteiros: a entrada num trecho cortado no meio do compasso vale no tempo 1 mais perto
-  dizer(D,k){const g=D.gr,R=D.rota,s=D.seg,ct=s===D.cont,ent=D.ent||0,[,,ate,solto]=ct?[]:this.limite(D);/* repetindo um pedaço menor que um compasso: não há o que contar */if(solto)return null;let falta=ct?s.bg-k:0,tot=ct?s.bg-s.bi:0,px;
+  dizer(D,k){const g=D.gr,R=D.rota,s=D.seg,ct=s===D.cont,ent=D.ent||0,[,,ate,solto]=ct?[]:this.limite(D);/* repetindo um pedaço menor que um compasso: não há o que contar */if(solto||ct&&D.segura)return null;let falta=ct?s.bg-k:0,tot=ct?s.bg-s.bi:0,px;
     if(ct&&falta>0)px=R[D.i];/* já entrou no trecho, e o tempo 1 dele ainda vem: termina de contar */else if(!ct&&k<s.bg&&(D.i==ent||!s.liso)){px=s;falta=s.bg-k;tot=1e9}
     else{let i=D.i,a=i,S=D.salto&&D.salto.em==null?D.salto:null,L=D.loop;if(!ct){falta=ate-k;tot=ate-s.bg;while(a>ent&&R[a].liso){a--;tot+=R[a].bgf-R[a].bg}}
       // partes que seguem direto uma na outra valem como uma seção só: a guia passa por elas sem falar e avisa o que vem depois da última
@@ -126,8 +128,9 @@ class Motor extends AudioWorkletProcessor{
   // um pedaço foi calado ou religado enquanto soava: vai do valor de antes ao de agora em 8 ms
   passa(f,ev,m){const E=this.env2??=new Float32Array(128);for(let q=0;q<m;q++){const a=typeof ev=='number'?ev:ev[q],w=f.cq>0?f.cq--/CALA:0;E[q]=a+(f.cv-a)*w}return E}
   // ---------- mistura das faixas de um trecho contínuo ----------
-  mixar(D,pos,o,n,g0,g1,medir){const[bE,bD]=this.bus;const algum=D.fx.some(f=>f.solo),s=D.seg,mu=s&&s.mudas;if(s&&s.mudo)return;
-    for(const f of D.fx){const on=(algum?f.solo:!f.mudo)&&!(mu&&mu.includes(f.id)),v=on?f.g:0,pl=f.pan>0?1-f.pan:1,pr=f.pan<0?1+f.pan:1;const c=medir?.12*(n/128):0;const l0=f.l,r0=f.r;f.l+=(v*pl-f.l)*c;f.r+=(v*pr-f.r)*c;if(f.l<1e-5&&v==0)f.l=0;if(f.r<1e-5&&v==0)f.r=0;if(!l0&&!r0&&!f.l&&!f.r)continue;
+  // L: ganho das faixas que continuam no Fade, ou null
+  mixar(D,pos,o,n,ga0,ga1,medir,L=null){const[bE,bD]=this.bus;const algum=D.fx.some(f=>f.solo),s=D.seg,mu=s&&s.mudas;if(s&&(s.mudo||D.segura&&s===D.cont))return;
+    for(const f of D.fx){const g0=L&&f.fica?L[0]:ga0,g1=L&&f.fica?L[1]:ga1,on=(algum?f.solo:!f.mudo)&&!(mu&&mu.includes(f.id)),v=on?f.g:0,pl=f.pan>0?1-f.pan:1,pr=f.pan<0?1+f.pan:1;const c=medir?.12*(n/128):0;const l0=f.l,r0=f.r;f.l+=(v*pl-f.l)*c;f.r+=(v*pr-f.r)*c;if(f.l<1e-5&&v==0)f.l=0;if(f.r<1e-5&&v==0)f.r=0;if(!l0&&!r0&&!f.l&&!f.r)continue;
       let feito=0;while(feito<n){const p=pos+feito;if(p<0){feito=Math.min(n,feito-p);continue}if(p>=D.n)break;const bi=(p/BL)|0,j=p-bi*BL,m=Math.min(n-feito,BL-j,D.n-p),b=f.b[bi];
         let ev=f.sil?this.cala(f.sil,p,m,D.n):1;if(f.cq>0&&medir)ev=this.passa(f,ev,m);if(ev===0){feito+=m;continue}if(b){const V=ev===1?null:ev,rota=this.sai.fx[f.tipo];let E=bE,R=bD,oo=o+feito,mono=0;if(rota){E=this.saidas[rota[0]]||bE;R=this.saidas[rota[1]]||bD;mono=rota[2]}let pk=f.pk;
           for(let q=0;q<m;q++){const x=(feito+q)/n,ga=(V?V[q]:1)*(g0+(g1-g0)*x)*3.0517578125e-5,a=b[(j+q)*2]*ga*(l0+(f.l-l0)*x),c2=b[(j+q)*2+1]*ga*(r0+(f.r-r0)*x);if(mono)E[oo+q]+=.5*(a+c2);else{E[oo+q]+=a;R[oo+q]+=c2}const t=a<0?-a:a;if(t>pk)pk=t}f.pk=pk}
@@ -143,24 +146,25 @@ class Motor extends AudioWorkletProcessor{
         // batidas dentro do trecho
         const nb=D.gr.b.length,X=D.salto&&D.salto.em!=null?Math.min(F,D.salto.em):F;let b;/* a batida que cai em cima da divisa é do trecho que entra */while(D.bi<nb&&(b=D.bt(D.bi))<D.pos+m&&!(s&&b>=X-.5)){if(b>=D.pos-.5)this.batida(D,D.bi,o+u+Math.max(0,Math.round(b-D.pos)));D.bi++}
         // portas e fades: ganho no início e no fim do trecho
-        const g0=D.porta*this.curva(D.fade);if(D.porta!=D.portaAlvo){const p=m/220;D.porta=D.portaAlvo>D.porta?Math.min(1,D.porta+p):Math.max(0,D.porta-p)}
+        const p0=D.porta,g0=p0*this.curva(D.fade);if(D.porta!=D.portaAlvo){const p=m/220;D.porta=D.portaAlvo>D.porta?Math.min(1,D.porta+p):Math.max(0,D.porta-p)}
         if(D.fade!=D.fadeAlvo){const p=D.fadePasso*m;D.fade=D.fadeAlvo>D.fade?Math.min(D.fadeAlvo,D.fade+p):Math.max(D.fadeAlvo,D.fade-p);if(D.fade==D.fadeAlvo&&D.fade==0&&D.morre){D.toca=false;if(D.encerra){D.encerra=false;D.porta=0;D.acabou=true;this.port.postMessage({t:'fim',d:this.d.indexOf(D)})}}}
         const g1=D.porta*this.curva(D.fade);let e0=1,e1=1;if(D.entra<XF){e0=D.entra/XF;D.entra+=m;e1=Math.min(1,D.entra/XF)}
-        this.mixar(D,D.pos,o+u,m,g0*e0,g1*e1,true);
-        if(D.xf){const x=D.xf,r0=x.r/XF;x.r-=m;const r1=Math.max(0,x.r/XF);this.mixar(D,x.p,o+u,m,g0*r0,g1*r1,false);x.p+=m;if(x.r<=0)D.xf=null}
+        /* no Fade, as faixas escolhidas ficam; quando a música está acabando, todas abaixam */const fica=D.fadeAlvo<1||D.fade<1?!D.morre&&D.fx.some(f=>f.fica):false;this.mixar(D,D.pos,o+u,m,g0*e0,g1*e1,true,fica?[p0*e0,D.porta*e1]:null);
+        if(D.xf){const x=D.xf,r0=x.r/XF;x.r-=m;const r1=Math.max(0,x.r/XF);this.mixar(D,x.p,o+u,m,g0*r0,g1*r1,false,fica?[p0*r0,D.porta*r1]:null);x.p+=m;if(x.r<=0)D.xf=null}
         D.pos+=m;u+=m;
         if(D.porta==0&&D.portaAlvo==0){D.toca=false;this.calar(D);this.vozes=this.vozes.filter(v=>v.c=='guia'||!v.sub);this.port.postMessage({t:'parou',d:this.d.indexOf(D)});break}
         // passagem automática para a próxima música
         const T=D.trans;let resta=s.fim-D.pos;for(let q=D.i+1;q<D.rota.length;q++)resta+=D.rota[q].fim-D.rota[q].ini;const ult=!D.cont&&!D.loop&&!D.salto;/* ligada à próxima por um pad: avisa um pouco antes do fim, para o pad entrar por baixo */if(ult&&T&&D.toca&&!D.disparou&&T.tipo=='pad'&&resta<=T.s*sampleRate){D.disparou=true;this.port.postMessage({t:'acabando',d:this.d.indexOf(D)})}
         if(ult&&T&&!D.disparou&&(T.tipo=='sobrepor'||T.tipo=='crossfade')&&resta<=T.s*sampleRate&&outro.gr&&!outro.toca&&!outro.acabou){D.disparou=true;D.semClick=true;if(T.tipo=='crossfade')this.cruzar(D,outro,T.s);else{outro.toca=true;outro.portaAlvo=1;outro.porta=1;this.at=1-this.at;this.port.postMessage({t:'trocou',at:this.at})}}
       }
-      if(D.salto&&D.salto.em!=null&&D.pos>=D.salto.em){const i=D.salto.i,p=D.salto.para??D.rota[i].ini;
+      if(D.salto&&D.salto.em!=null&&D.pos>=D.salto.em){const i=D.salto.i,p=D.salto.para??D.rota[i].ini,vt=D.salto.volta;
         // destino ainda não lido: tenta na batida seguinte, sem perder o tempo
         if(D.salto.quando!='fim'&&!this.chegou(D,p)&&(D.salto.vez=(D.salto.vez||0)+1)<(D.salto.quando=='mesmo'?9:3)){this.marcaSalto(D);if(D.salto.em==null||D.salto.em>D.pos)continue}
-        D.salto=null;if(i<D.la||i>D.lz)D.loop=0;this.pular(D,i,p);continue}
+        D.salto=null;if(i<D.la||i>D.lz)D.loop=0;if(vt)D.fade=D.fadeAlvo=1;this.pular(D,i,p);continue}
       if(s&&D.pos>=F){
+        if(D.cont&&D.segura){const c=D.cont;if(D.segura==2)D.segura=0;this.calar(D);D.pos=c.ini+(D.pos-F);D.bi=c.bi;continue}
         if(D.cont){const c=D.cont,p=D.entraEm??D.rota[D.i].ini;D.entraEm=null;/* antes de procurar a batida: ela é da grade da música, e a contagem pode ter outro BPM */D.cont=null;if(p!=D.pos){D.xf=c.mudo?null:{p:D.pos,r:XF};D.pos=p;D.achaBatida(p)}else if(c.bs&&D.bi<c.bf)D.sobra=c;D.entra=0;this.port.postMessage({t:'secao',d:this.d.indexOf(D),i:D.i});continue}
-        if(D.salto){const{i,para}=D.salto,p=para??D.rota[i].ini;D.salto=null;if(i<D.la||i>D.lz||D.loop==1)D.loop=0;/* a música já tinha entrado no trecho pedido, à espera do ponto de outro salto: só continua */if(para==null&&D.pos>F&&p==s.fim){D.i=i;this.port.postMessage({t:'secao',d:this.d.indexOf(D),i});continue}this.pular(D,i,p);continue}
+        if(D.salto){const{i,para,volta}=D.salto,p=para??D.rota[i].ini;D.salto=null;if(volta)D.fade=D.fadeAlvo=1;if(i<D.la||i>D.lz||D.loop==1)D.loop=0;/* a música já tinha entrado no trecho pedido, à espera do ponto de outro salto: só continua */if(para==null&&D.pos>F&&p==s.fim){D.i=i;this.port.postMessage({t:'secao',d:this.d.indexOf(D),i});continue}this.pular(D,i,p);continue}
         if(D.loop&&D.i>=D.lz){const a=D.la;if(D.loop==1)D.loop=0;this.pular(D,a,D.rota[a].ini);continue}
         const x=D.rota[D.i+1];if(x){if(x.ini==F){D.i++;this.port.postMessage({t:'secao',d:this.d.indexOf(D),i:D.i})}else this.pular(D,D.i+1,x.ini);continue}
         D.toca=false;D.porta=0;D.acabou=true;const era=this.d.indexOf(D)==this.at;this.port.postMessage({t:'fim',d:this.d.indexOf(D)});
@@ -188,7 +192,7 @@ class Motor extends AudioWorkletProcessor{
       v.p+=n;if(v.p>=L||v.fim===0)v.acabou=true}
     if(this.vozes.length)this.vozes=this.vozes.filter(v=>!v.acabou&&v.b);
     for(const c of out)for(let i=0;i<n;i++)if(c[i]>1)c[i]=1;else if(c[i]<-1)c[i]=-1;
-    this.cont+=n;if(this.cont>=1280){this.cont=0;const f=D=>({toca:D.toca,pos:D.pos,i:D.i,loop:D.loop,la:D.la,lz:D.lz,salto:D.salto?{i:D.salto.i,q:D.salto.quando}:null,fade:D.fade,fadeAlvo:D.fadeAlvo,faltas:D.faltas,ver:D.ver,cont:!!D.cont,bat:D.gr?D.gr.f[Math.max(0,D.bi-1)]:0,m:D.fx.map(x=>{const v=x.pk;x.pk=0;return v})});
+    this.cont+=n;if(this.cont>=1280){this.cont=0;const f=D=>({toca:D.toca,pos:D.pos,i:D.i,loop:D.loop,la:D.la,lz:D.lz,salto:D.salto?{i:D.salto.i,q:D.salto.quando}:null,fade:D.fade,fadeAlvo:D.fadeAlvo,faltas:D.faltas,ver:D.ver,cont:!!D.cont,seg:D.cont&&D.segura||0,bat:D.gr?D.gr.f[Math.max(0,D.bi-1)]:0,m:D.fx.map(x=>{const v=x.pk;x.pk=0;return v})});
       this.port.postMessage({t:'st',at:this.at,q:currentTime,d:[f(this.d[0]),f(this.d[1])],md:this.md});this.pa&&this.pa.postMessage({t:'st',at:this.at,d:this.d.map(D=>({pos:D.pos,i:D.i,loop:D.loop,la:D.la,lz:D.lz,salto:D.salto?D.salto.i:null,para:D.salto?D.salto.para:null,ver:D.ver,cont:D.cont?D.cont.fim:null,falt:D.falt}))});this.md={click:0,guia:0,pad:0,master:0};for(const D of this.d){D.faltas=0;D.falt=[]}}
     return true}
 }

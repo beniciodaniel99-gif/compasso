@@ -1,6 +1,6 @@
 // Compasso — comanda o motor de palco: liga o áudio, carrega os dois lados e manda os comandos.
 import{montar,contagem,compassoEm,SR}from'./musica.js';import{gerarClick,PAD_BASE,PAD_NOTAS}from'./sons.js';import{temBloco}from'./preparo-util.js';
-export const PADRAO={modo:'estereo',trocaLados:false,contagem:1,contagemMeio:1,clickSom:'madeira',niveis:{ac:1,n:.75,c:0,s:0,mult:1},canais:{click:.8,guia:.85,pad:.55,master:1},mudos:{click:false,guia:false,pad:false,master:false},guia:{liga:true,antes:2,nome:true,conta:true},vozGuia:'masculina',padTipo:'quente',padFade:3,padNotas:[1,1,1],padEspera:4,fade:4,salto:'mesmo',salto2:1,laco:'parte',aparencia:'auto',palcoEscuro:true,latencia:'balanced',multi:{},trab:0,manterTela:true,teclas:{},midi:{},estudio:{click:false,guia:false}};
+export const PADRAO={modo:'estereo',trocaLados:false,contagem:1,contagemMeio:1,clickSom:'madeira',niveis:{ac:1,n:.75,c:0,s:0,mult:1},canais:{click:.8,guia:.85,pad:.55,master:1},mudos:{click:false,guia:false,pad:false,master:false},guia:{liga:true,antes:2,nome:true,conta:true},vozGuia:'masculina',padTipo:'quente',padFade:3,padNotas:[1,1,1],padEspera:4,fade:4,salto:'mesmo',salto2:1,laco:'parte',aparencia:'escura',visual:2,palcoEscuro:true,fadeFica:[],fadePad:true,latencia:'balanced',multi:{},trab:0,manterTela:true,teclas:{},midi:{},estudio:{click:false,guia:false}};
 // onde bate a sílaba forte: quando a parte grave da voz (a vogal) chega à metade da força. O “s” de “seis” vem antes disso
 export function silaba(x){const a=1-Math.exp(-2*Math.PI*900/SR),n=Math.min(x.length,SR*.5|0),H=220,e=[];let u=0,v=0,s=0;for(let i=0;i<n;i++){u+=a*(x[i]-u);v+=a*(u-v);s+=v*v;if(i%H==H-1){e.push(Math.sqrt(s/H));s=0}}const m=Math.max(...e.slice(0,44)),k=e.findIndex(q=>q>=m*.5);return Math.max(0,Math.min(SR*.2|0,k*H))}
 // a que velocidade cada laço toca para sair na altura pedida. A primeira fica entre o Fá de baixo (F2) e o Mi de cima (E3)
@@ -57,17 +57,20 @@ export class Motor{
   espera(d){return this.pronto[d]?Promise.resolve():new Promise(r=>this.esp[d].push(r))}
   limpar(d){this.mt[d]=null;this.ver[d]++;this.manda({t:'limpar',d});this.al&&this.al.postMessage({t:'deck',d,v:null})}
   // em: batida de entrada, quando a pessoa escolheu um compasso no meio da seção
-  posicionar(d,i,semContagem,em=null){const mt=this.mt[d];if(!mt||!mt.rota[i])return;const alvo=em!=null?Math.floor(mt.gr.b[em]):mt.rota[i].ini,ct=semContagem?null:contagem(mt,i,mt.comp,this.cfg[i||em!=null&&em>mt.rota[i].bi?'contagemMeio':'contagem'],em);mt.i0=i;mt.pos0=ct?ct.ini:alvo;mt.cont0=!!ct;mt.ct=ct;mt.em0=em;this.manda({t:'posicao',d,i,pos:mt.pos0,cont:ct,entra:ct&&em!=null?alvo:null});this.reconfere(d,mt.pos0,i,ct?ct.fim:null)}
+  // min: compassos de contagem que não podem faltar, mesmo com a contagem desligada em Ajustes
+  posicionar(d,i,semContagem,em=null,min=0){const mt=this.mt[d];if(!mt||!mt.rota[i])return;const alvo=em!=null?Math.floor(mt.gr.b[em]):mt.rota[i].ini,ct=semContagem?null:contagem(mt,i,mt.comp,Math.max(min,+this.cfg[i||em!=null&&em>mt.rota[i].bi?'contagemMeio':'contagem']||0),em);mt.i0=i;mt.pos0=ct?ct.ini:alvo;mt.cont0=!!ct;mt.ct=ct;mt.em0=em;this.manda({t:'posicao',d,i,pos:mt.pos0,cont:ct,entra:ct&&em!=null?alvo:null});this.reconfere(d,mt.pos0,i,ct?ct.fim:null)}
   // vai a um ponto exato da onda (sem contagem)
   buscar(d,i,pos){this.manda({t:'posicao',d,i,pos:Math.round(pos),cont:null});this.reconfere(d,Math.round(pos),i,null)}
   async tocar(d=this.at,fade0){await this.ligar();if(this.ctx.state!='running')await this.ctx.resume();this.manda({t:'tocar',d,fade0})}
   pausar(){this.manda({t:'pausar'})}
-  salto(d,i,quando,bi=null){const mt=this.mt[d];const p=i==null?0:bi!=null?mt?.gr.b[bi]:mt?.rota[i]?.ini||0;if(i!=null&&mt?.parc&&!this.pode(d,p))return this.naoPode(d,p);this.manda({t:'salto',d,v:i==null?null:{i,quando,bi}})}
+  // volta: a banda estava no Fade, e volta inteira no instante do salto
+  salto(d,i,quando,bi=null,volta=false){const mt=this.mt[d];const p=i==null?0:bi!=null?mt?.gr.b[bi]:mt?.rota[i]?.ini||0;if(i!=null&&mt?.parc&&!this.pode(d,p))return this.naoPode(d,p);this.manda({t:'salto',d,v:i==null?null:{i,quando,bi,volta}})}
   // anda q compassos no tempo da música, a partir da batida em que o pulo cai; pedidos seguidos se somam
   andar(d,q){const mt=this.mt[d],s=mt?.parc&&this.agora(d),p=s?Math.max(0,s.pos+q*mt.comp*60/mt.bpm*SR):0;if(s&&!this.pode(d,p))return this.naoPode(d,p);this.manda({t:'salto',d,v:{i:0,quando:'mesmo',bi:null,rel:q}})}
   // toca noutro ponto sem perder o tempo: acha o compasso que contém pos e salta para ele
   saltoPara(d,pos,quando='mesmo',i=-1){const mt=this.mt[d];if(!mt)return;const R=mt.rota,g=mt.gr,at=this.agora(d);if(i<0)R.forEach((r,k)=>{if(pos>=r.ini-1&&pos<r.fim&&(i<0||at&&Math.abs(k-at.i)<Math.abs(i-at.i)))i=k});if(i<0)i=pos<R[0].ini?0:R.length-1;/* cortado no meio do compasso: antes do primeiro tempo 1 dele, vale o começo dele */this.salto(d,i,quando,compassoEm(g,R[i],pos))}
   loop(d,v,a,z){this.manda({t:'loop',d,v,a,z})}
+  segurar(d,v){this.manda({t:'segura',d,v})}
   fade(d,v,s=this.cfg.fade){this.manda({t:'fade',d,v,s})}
   passagem(d,tipo,s){this.manda({t:'trans',d,v:{tipo,s}})}
   cruzar(s){this.manda({t:'cruzar',s})}
