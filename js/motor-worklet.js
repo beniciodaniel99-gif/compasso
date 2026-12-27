@@ -4,7 +4,7 @@ const BL=65536,XF=882,CALA=350; // bloco de áudio; emenda de 20 ms nos saltos; 
 // vi e vf: onde o trecho começa e acaba, em batidas, com a parte quebrada quando a divisa não caiu numa batida; bg e bgf: o tempo 1 mais perto, por onde a guia conta
 const comAltura=R=>{for(const s of R){s.vi??=s.bi;s.vf??=s.bf;s.bg??=s.bi;s.bgf??=s.bfC??s.bf}return R},comFim=c=>{if(c){c.vf??=c.bf;c.bg??=c.bf}return c||null};
 class Deck{constructor(){this.zera()}
-  zera(){this.segura=0;this.fx=[];this.n=0;this.gr=null;this.rota=[];this.i=0;this.pos=0;this.toca=false;this.loop=0;this.la=0;this.lz=0;this.salto=null;this.entraEm=null;this.xf=null;this.entra=XF;this.porta=0;this.portaAlvo=0;this.bi=0;this.fade=1;this.fadeAlvo=1;this.fadePasso=0;this.semClick=false;this.trans=null;this.encerra=false;this.disparou=false;this.faltas=0;this.falt=[];this.ver=0;this.cont=null;this.sobra=null;this.morre=false;this.acabou=false;this.ag=null}
+  zera(){this.segura=0;this.fx=[];this.n=0;this.gr=null;this.rota=[];this.i=0;this.pos=0;this.toca=false;this.loop=0;this.la=0;this.lz=0;this.salto=null;this.entraEm=null;this.xf=null;this.entra=XF;this.porta=0;this.portaAlvo=0;this.bi=0;this.fade=1;this.fadeAlvo=1;this.fadePasso=0;this.semClick=false;this.trans=null;this.encerra=false;this.disparou=false;this.faltas=0;this.falt=[];this.ver=0;this.cont=null;this.sobra=null;this.morre=false;this.acabou=false;this.ag=null;this.vir=null;this.viva=false}
   get seg(){return this.cont||this.rota[this.i]}
   // próxima batida em ou depois de p
   // posição da batida k; na contagem, a dela, que pode ter outro andamento
@@ -47,6 +47,9 @@ class Motor extends AudioWorkletProcessor{
     case'trans':/* o aviso de fim era do pad: outra passagem escolhida nos últimos segundos ainda vale */if(D.trans?.tipo=='pad'&&m.v?.tipo!='pad'&&D.toca)D.disparou=false;D.trans=m.v;break;
     // acaba antes do fim: a banda abaixa, o click para, e depois é como se a música tivesse chegado ao fim
     case'encerrar':if(!D.toca)break;this.calar(D);D.semClick=D.morre=D.encerra=true;D.fadeAlvo=0;D.fadePasso=1/(Math.max(.02,m.s)*sampleRate);if(D.fade<=0)D.fade=1e-6;break;
+    // a mesma música, em outro tom ou BPM, já carregada do outro lado: a troca acontece na batida k, a amostra em do trecho i, sem parar
+    case'viva':D.viva=true;break;
+    case'virar':D.vir=m.v;break;
     case'cruzar':this.cruzar(this.d[this.at],this.d[1-this.at],m.s);break;
     case'canal':if('g'in m)this.can[m.c].a=m.g;if('mudo'in m)this.mudo[m.c]=m.mudo;break;
     case'niveis':Object.assign(this.niv,m.v);break;
@@ -97,7 +100,11 @@ class Motor extends AudioWorkletProcessor{
   pular(D,i,p){this.calar(D);for(const f of D.fx)f.cq=0;D.xf={p:D.pos,r:XF};D.entra=0;D.i=i;D.ent=i;D.cont=null;D.pos=p;D.achaBatida(p);this.volta(D);this.port.postMessage({t:'secao',d:this.d.indexOf(D),i})}
   // saiu do fim da música, por um salto: o que já tinha começado por causa do fim é desfeito
   volta(D){if(D.disparou&&D.trans?.tipo=='pad')this.port.postMessage({t:'voltou',d:this.d.indexOf(D)});D.disparou=false}
-  cruzar(A,B,s){if(!B.gr||B.toca||B.acabou)return;this.calar(A);B.toca=true;B.portaAlvo=1;B.porta=1;B.fade=0;B.fadeAlvo=1;B.fadePasso=1/(s*sampleRate);A.fadeAlvo=0;A.fadePasso=1/(s*sampleRate);A.semClick=true;A.morre=true;if(A.fade<=0){A.toca=false;A.acabou=true} /* já estava em silêncio pelo Fade */this.at=1-this.at;this.port.postMessage({t:'trocou',at:this.at})}
+  vira(A,o,n){const v=A.vir,B=this.d[1-this.d.indexOf(A)];A.vir=null;if(!B.gr||!B.viva||B.ver!=v.ver||B.toca||!B.rota[A.i]){this.port.postMessage({t:'naovirou'});return}
+    B.viva=false;B.i=A.i;B.ent=A.ent;B.cont=null;B.pos=Math.floor(B.gr.b[v.k]);B.achaBatida(B.pos);B.loop=A.loop;B.la=A.la;B.lz=A.lz;B.trans=null;B.disparou=false;B.fade=A.fade;B.fadeAlvo=A.fadeAlvo;B.fadePasso=A.fadePasso;B.ag=A.ag;A.ag=null;for(const x of this.vozes)if(x.ag===A)x.ag=B;
+    for(const f of B.fx){const a=A.fx.find(a=>a.id==f.id);if(a)Object.assign(f,{g:a.g,pan:a.pan,mudo:a.mudo,solo:a.solo,fica:a.fica,l:a.l,r:a.r})}
+    B.toca=true;B.porta=A.porta;B.portaAlvo=A.portaAlvo;B.entra=0;A.semClick=A.morre=true;A.salto=null;A.loop=0;A.trans=null;A.fadeAlvo=0;A.fadePasso=1/(.03*sampleRate);if(A.fade<=0){A.toca=false;A.acabou=true}this.at=this.d.indexOf(B);this.port.postMessage({t:'virou',at:this.at,i:B.i});this.rodar(B,o,n)}
+  cruzar(A,B,s){if(!B.gr||B.toca||B.acabou||B.viva)return;this.calar(A);B.toca=true;B.portaAlvo=1;B.porta=1;B.fade=0;B.fadeAlvo=1;B.fadePasso=1/(s*sampleRate);A.fadeAlvo=0;A.fadePasso=1/(s*sampleRate);A.semClick=true;A.morre=true;if(A.fade<=0){A.toca=false;A.acabou=true} /* já estava em silêncio pelo Fade */this.at=1-this.at;this.port.postMessage({t:'trocou',at:this.at})}
   toca1(b,off,g,c,ag){if(b&&g>0)this.vozes.push({b,p:-off,g,c,fim:null,ag})}
   confere(D){if(D.i<D.la||D.i>D.lz)D.la=D.lz=D.i}
   // desiste da palavra marcada para a próxima batida: a música pulou, parou ou mudou de rumo
@@ -140,7 +147,7 @@ class Motor extends AudioWorkletProcessor{
     while(u<n&&D.toca){
       // posição inválida ou laço sem saída: para esta música em vez de travar o áudio inteiro
       if(++volta>400||!(D.pos>-1e12)){D.toca=false;D.acabou=true;this.port.postMessage({t:'tropeco',erro:'posição inválida'});this.port.postMessage({t:'fim',d:this.d.indexOf(D)});break}
-      const s=D.seg,F=this.limite(D)[0];let lim=F-D.pos;if(D.salto&&D.salto.em!=null)lim=Math.min(lim,D.salto.em-D.pos);
+      const s=D.seg,F=this.limite(D)[0];let lim=F-D.pos;if(D.salto&&D.salto.em!=null)lim=Math.min(lim,D.salto.em-D.pos);const vr=D.vir&&D.vir.i==D.i&&!D.cont&&!D.salto?D.vir:null;if(vr){if(D.pos>vr.em+1){D.vir=null;this.port.postMessage({t:'naovirou'})}else if(D.pos>=vr.em){this.vira(D,o+u,n-u);continue}else lim=Math.min(lim,vr.em-D.pos)}
       const m=Math.min(n-u,Math.max(0,Math.ceil(lim)));
       if(m>0){
         // batidas dentro do trecho
@@ -155,7 +162,7 @@ class Motor extends AudioWorkletProcessor{
         if(D.porta==0&&D.portaAlvo==0){D.toca=false;this.calar(D);this.vozes=this.vozes.filter(v=>v.c=='guia'||!v.sub);this.port.postMessage({t:'parou',d:this.d.indexOf(D)});break}
         // passagem automática para a próxima música
         const T=D.trans;let resta=s.fim-D.pos;for(let q=D.i+1;q<D.rota.length;q++)resta+=D.rota[q].fim-D.rota[q].ini;const ult=!D.cont&&!D.loop&&!D.salto;/* ligada à próxima por um pad: avisa um pouco antes do fim, para o pad entrar por baixo */if(ult&&T&&D.toca&&!D.disparou&&T.tipo=='pad'&&resta<=T.s*sampleRate){D.disparou=true;this.port.postMessage({t:'acabando',d:this.d.indexOf(D)})}
-        if(ult&&T&&!D.disparou&&(T.tipo=='sobrepor'||T.tipo=='crossfade')&&resta<=T.s*sampleRate&&outro.gr&&!outro.toca&&!outro.acabou){D.disparou=true;D.semClick=true;if(T.tipo=='crossfade')this.cruzar(D,outro,T.s);else{outro.toca=true;outro.portaAlvo=1;outro.porta=1;this.at=1-this.at;this.port.postMessage({t:'trocou',at:this.at})}}
+        if(ult&&T&&!D.disparou&&(T.tipo=='sobrepor'||T.tipo=='crossfade')&&resta<=T.s*sampleRate&&outro.gr&&!outro.toca&&!outro.acabou&&!outro.viva){D.disparou=true;D.semClick=true;if(T.tipo=='crossfade')this.cruzar(D,outro,T.s);else{outro.toca=true;outro.portaAlvo=1;outro.porta=1;this.at=1-this.at;this.port.postMessage({t:'trocou',at:this.at})}}
       }
       if(D.salto&&D.salto.em!=null&&D.pos>=D.salto.em){const i=D.salto.i,p=D.salto.para??D.rota[i].ini,vt=D.salto.volta;
         // destino ainda não lido: tenta na batida seguinte, sem perder o tempo
@@ -168,7 +175,7 @@ class Motor extends AudioWorkletProcessor{
         if(D.loop&&D.i>=D.lz){const a=D.la;if(D.loop==1)D.loop=0;this.pular(D,a,D.rota[a].ini);continue}
         const x=D.rota[D.i+1];if(x){if(x.ini==F){D.i++;this.port.postMessage({t:'secao',d:this.d.indexOf(D),i:D.i})}else this.pular(D,D.i+1,x.ini);continue}
         D.toca=false;D.porta=0;D.acabou=true;const era=this.d.indexOf(D)==this.at;this.port.postMessage({t:'fim',d:this.d.indexOf(D)});
-        if(era&&D.trans&&D.trans.tipo=='ligar'&&outro.gr&&!outro.toca&&!outro.acabou){outro.toca=true;outro.porta=1;outro.portaAlvo=1;this.at=1-this.at;this.port.postMessage({t:'trocou',at:this.at});this.rodar(outro,o+u,n-u)}
+        if(era&&D.trans&&D.trans.tipo=='ligar'&&outro.gr&&!outro.toca&&!outro.acabou&&!outro.viva){outro.toca=true;outro.porta=1;outro.portaAlvo=1;this.at=1-this.at;this.port.postMessage({t:'trocou',at:this.at});this.rodar(outro,o+u,n-u)}
         break}
       if(m<=0&&lim>0)break}}
   curva(x){return x>=1?1:x<=0?0:Math.sin(x*Math.PI/2)}

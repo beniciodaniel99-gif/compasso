@@ -11,7 +11,7 @@ body{margin:0;background:var(--f0);color:var(--t);font:16px/1.45 var(--letra);ov
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}h1,h2,h3,p{margin:0}
 :focus-visible{outline:2px solid var(--cmd);outline-offset:2px}[hidden]{display:none!important}
 svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#app{display:grid;grid-template-columns:80px minmax(0,1fr);height:100dvh;padding-top:env(safe-area-inset-top)}
+#app{display:grid;grid-template-columns:80px minmax(0,1fr);height:100vh;height:100dvh;padding-top:env(safe-area-inset-top);padding-bottom:var(--sobra,0px)}
 nav.lado{display:flex;flex-direction:column;align-items:stretch;gap:4px;background:var(--lado);padding:12px 6px}
 nav.lado .marca{display:grid;place-items:center;height:48px;margin-bottom:12px}
 nav.lado button{display:grid;justify-items:center;gap:3px;background:none;border:0;border-radius:var(--r);padding:9px 0;color:var(--t2);font-size:12.5px;font-stretch:92%;min-height:58px;align-content:center}
@@ -108,3 +108,7 @@ body[data-papel=visita]:not([data-minhas]) nav.lado [data-ir=estudio]{display:no
 /* link da equipe */
 .lkq{display:flex;gap:8px;flex-wrap:wrap}.lkq input{flex:1 1 240px;font-size:15px;text-overflow:ellipsis}.velha.oi{background:var(--cmdf)}
 .pas{list-style:none;margin:0;padding:0;display:grid;gap:4px}.pas li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:0 14px;padding:12px 0}.pas li>b{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--f3);font-weight:750;font-size:17px}.pas li>div{display:grid;gap:9px;justify-items:start}.pas li .linha{width:100%}.pas h3{font-size:17.5px;line-height:1.3;padding-top:5px}.pas .ja{display:inline-flex;align-items:center;gap:7px;color:var(--vai);font-weight:600}dialog .er{color:var(--al);font-size:15px}
+
+[data-vq][aria-checked=true]{background:var(--cmd);color:var(--cmdt)}
+/* menu do lado em janela baixa: os cinco itens cabem */
+@media(max-height:470px) and (min-width:961px){nav.lado{padding-block:4px;gap:0}nav.lado button{min-height:0;padding-block:5px}nav.lado .marca{display:none}}

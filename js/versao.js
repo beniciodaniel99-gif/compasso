@@ -2,7 +2,7 @@
 // No endereço do GitHub o app fica guardado no aparelho (sw.js): a versão nova é baixada ao lado da que está em uso e entra quando a pessoa pede, ou sozinha, logo que o app abre, antes do primeiro toque.
 // Dentro do Claude não há cópia guardada: recarregar a página traz a mais nova.
 import{app,tarefas}from'./estado.js';import{avisar}from'./ui.js';import{palco}from'./tela-palco.js';
-export const VERSAO=['2.2','27/12/2026'];
+export const VERSAO=['2.3','27/12/2026'];
 const guarda=()=>navigator.serviceWorker?.getRegistration().catch(()=>null)??Promise.resolve(null);
 // motivo para não trocar agora
 const agoraNao=()=>palco.tocando?'Pause a música do Palco antes de atualizar.':palco.padOn?'O pad está soando no Palco. Desligue antes de atualizar.':tarefas().length?'Espere a tarefa em andamento terminar para atualizar.':'';

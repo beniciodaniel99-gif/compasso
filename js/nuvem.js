@@ -182,6 +182,11 @@ export const mudada=x=>!!x.nv?.eq&&!!x.nv.rev&&mexida(x);
 // joga fora o que a pessoa mudou nesta música ou repertório, e fica como o dono deixou
 export async function voltarVersao(x){x.nv={...x.nv,rev:0,sg:sinal(x)};delete x.nv.d0;await guarda(x);avisa();agenda(0)}
 export function semOi(){if(N.cfg?.oi){delete N.cfg.oi;guardaEq();avisa()}}
+// o botão Atualizar: busca agora o que mudou no link da equipe. Devolve as músicas e repertórios que chegaram, quantas músicas mudaram e quantas ainda estão a caminho
+export async function buscarNovas(){if(!N.eq)return null;const ids=new Set(app.musicas.map(m=>m.id)),rs=new Set(app.reps.map(r=>r.id)),rv=new Map(app.musicas.map(m=>[m.id,m.nv?.rev||0]));if(N.dono&&N.pausa)continuar();
+  /* uma conferência que já estava no meio pode ter olhado só um dos endereços: pede outra */await N.eq.confere();await N.eq.confere();if(N.eq?.erro)return{erro:recado(N.eq.erro)};await espera(120);await acertar();for(let k=0;(indo||outra)&&k<150;k++)await espera(100);
+  return{novas:app.musicas.filter(m=>!ids.has(m.id)),reps:app.reps.filter(r=>!rs.has(r.id)),mudadas:app.musicas.filter(m=>rv.has(m.id)&&(m.nv?.rev||0)>rv.get(m.id)).length,vindo:tarefas().filter(t=>t.vem).length,
+    /* do lado de quem compartilha */indo:tarefas().filter(t=>t.envia).length,soAqui:N.dono?app.musicas.filter(m=>!m.nv&&!m.demo&&(m.faixas.length||m.soClick)):[]}}
 export async function trazerDeVolta(){N.fora.clear();await guardaEq();avisa();agenda(0)}
 // o dono: passa a gravar na biblioteca do link. A chave da biblioteca nasce aqui, na primeira vez
 export async function ligarDono(tk){await EQ.testar(tk);const k=N.cfg?.k||EQ.chaveNova();await bd.gravar('ajustes','equipe',N.cfg={k,tk,fora:[]});await ligarEquipe();return k}
