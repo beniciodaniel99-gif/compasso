@@ -1,6 +1,6 @@
 // Compasso — a cifra: vem de um PDF ou de um texto, é ligada à gravação e anda com a música no Estúdio e no Palco.
 import{app,enfileirar,cancelar,tarefas,salvarMusica,salvarCfg,comOrdem}from'./estado.js';import{Trab}from'./motor.js';import{motor as motorDe}from'./motores.js';import{Cancelado,emTempo}from'./processar.js';
-import{SR,transpor,grade,cor,id,rotulo,marcaGrade,nomeTom,gradeDe,porGrade,musEm,tonsPara,tonsTxt,escolhido}from'./musica.js';import{$,$$,ic,esc,janela,avisar,menu,perguntar}from'./ui.js';import{palco}from'./tela-palco.js';import*as bd from'./dados.js';
+import{manterOrdem,SR,transpor,grade,cor,id,rotulo,marcaGrade,nomeTom,gradeDe,porGrade,musEm,tonsPara,tonsTxt,escolhido}from'./musica.js';import{$,$$,ic,esc,janela,avisar,menu,perguntar}from'./ui.js';import{palco}from'./tela-palco.js';import*as bd from'./dados.js';
 import{interpretarTexto,interpretarPDF,tomDe,tonalidade,cabeNoTom,herdar}from'./cifra.js';import{mistura,naLinha,limpar}from'./alinhar.js';import{arrumar}from'./nomes.js';
 export const CLUBE=t=>'https://www.cifraclub.com.br/?q='+encodeURIComponent(t);
 const ehPDF=f=>/\.pdf$/i.test(f.name||'')||f.type=='application/pdf',/* linha que alguém canta: nem título, nem recado, nem só acordes */cantada=l=>l.s==null&&!l.n&&limpar(l.l).t.length>2,seg=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
@@ -99,7 +99,8 @@ function voltarAcordes(m){m.cifra.usa=0;m.acordes=noTom(m,paraBat(m,m.cifra.ouv)
 // o app escutou a música de novo: os acordes ouvidos mudaram, e a cifra continua valendo por cima
 export function cifraDepoisDeAnalisar(m){const c=m.cifra;m.tomO=m.tom;delete m.desv;if(!c){delete m.sobe;delete m.tomDe;return}c.ouv=paraSeg(m,m.acordes||[]);if(c.vez.length)melhorSemis(m);if(m.tomDe=='mao')delete m.tomDe;if(!acertaTom(m))delete m.sobe;if(c.usa&&c.vez.length)usarAcordes(m);else m.acordes=noTom(m,m.acordes||[])}
 // as seções passam a ser as partes da cifra. O que estava combinado em cada seção antiga (faixas mudas, guia calada, MIDI, recado, pad, repetição e onde começa outra música do medley) passa para a que fica no lugar dela
-function usarPartes(m){const g=grade(m),v=new Set(),o=[],V=[...m.secoes].sort((a,b)=>a.compasso-b.compasso);
+const usarPartes=m=>manterOrdem(m,()=>dasPartes(m));
+function dasPartes(m){const g=grade(m),v=new Set(),o=[],V=[...m.secoes].sort((a,b)=>a.compasso-b.compasso);
   for(const p of m.cifra.partes||[]){let k=g.b.findIndex(b=>b>=p.t*SR-SR*.2);if(k<0)continue;const c=Math.max(0,Math.round((k-g.o)/m.comp));if(v.has(c))continue;v.add(c);o.push({id:id()+o.length,tipo:p.tipo||'verso',compasso:c,...(p.tipo?{}:{nome:p.nome.slice(0,24)})})}
   if(!o.length)return false;if(!v.has(0))o.push({id:id()+'i',tipo:'introducao',compasso:0});o.sort((a,b)=>a.compasso-b.compasso);
   // faixas mudas e guia: as da seção antiga que ocupava a maior parte do lugar da nova
@@ -108,7 +109,7 @@ function usarPartes(m){const g=grade(m),v=new Set(),o=[],V=[...m.secoes].sort((a
   const par=V.filter(a=>a.midi).flatMap(a=>o.map(s=>[Math.abs(s.compasso-a.compasso),a,s])).filter(x=>x[0]<=4).sort((x,y)=>x[0]-y[0]),foi=new Set();for(const[,a,s]of par)if(!foi.has(a)&&!s.midi){s.midi=a.midi;foi.add(a)}
   const sem=V.filter(a=>a.midi&&!foi.has(a));if(sem.length)avisar(`O comando MIDI de ${sem.map(rotulo).join(', ')} ficou sem lugar: nenhuma parte da cifra começa perto dali.`,1);
   // recado, pad e repetição: para a que começa a até 2 compassos. Outra música do medley: também; se nenhuma começa ali, a divisa antiga fica
-  const perto=(a,n)=>o.map(s=>[Math.abs(s.compasso-a.compasso),s]).sort((x,y)=>x[0]-y[0])[0]?.[0]<=n?o.map(s=>[Math.abs(s.compasso-a.compasso),s]).sort((x,y)=>x[0]-y[0])[0][1]:null;for(const a of V){const s=perto(a,2);if(s){if(a.aviso)s.aviso??=a.aviso;if(a.pad!=null)s.pad??=a.pad;if(a.laco)s.laco=1}if(a.mus){const q=perto(a,1);if(q&&q.compasso&&!q.mus)q.mus=a.mus;else if(!q){const{p,...x}=a;o.push(x)}}}o.sort((a,b)=>a.compasso-b.compasso);m.secoes=o;m.arranjo=null;return true}
+  const perto=(a,n)=>o.map(s=>[Math.abs(s.compasso-a.compasso),s]).sort((x,y)=>x[0]-y[0])[0]?.[0]<=n?o.map(s=>[Math.abs(s.compasso-a.compasso),s]).sort((x,y)=>x[0]-y[0])[0][1]:null;for(const a of V){const s=perto(a,2);if(s){if(a.aviso)s.aviso??=a.aviso;if(a.pad!=null)s.pad??=a.pad;if(a.laco)s.laco=1}if(a.mus){const q=perto(a,1);if(q&&q.compasso&&!q.mus)q.mus=a.mus;else if(!q){const{p,...x}=a;o.push(x)}}}o.sort((a,b)=>a.compasso-b.compasso);m.secoes=o;return true}
 // ---------- desenho de uma linha ----------
 // palavras que não quebram, cada acorde em cima da sílaba dele
 export function linhaHTML(l,troca){const A=l.a||[];if(!l.l||!l.l.trim())return`<span class="so">${A.map(([,n],j)=>`<b data-j="${j}">${esc(troca(n))}</b>`).join('')}</span>`;if(!A.length)return`<span class="sa${l.n?' nt':''}">${esc(l.l.trim())}</span>`;const t=l.l.padEnd(Math.max(...A.map(a=>a[0]))+1);let h='',j=0;

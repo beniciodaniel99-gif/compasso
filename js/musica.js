@@ -82,7 +82,25 @@ const letra=k=>k<26?String.fromCharCode(65+k):String(k+1);
 export const ordenadas=m=>[...secoesDe(m)].sort((a,b)=>a.compasso-b.compasso);
 export function gruposDe(m){const L=[];for(const s of ordenadas(m))s.p&&L.length?L[L.length-1].push(s):L.push([s]);return L}
 // id → tipo (o da seção inteira), base (nome da seção), cheio (nome a mostrar), curto (só a parte), parte (ordem dela), partes (quantas são), cab (id da seção)
-export function nomesDe(m){const o=new Map();for(const g of gruposDe(m)){const c=g[0],b=rotulo(c),n=g.length,cola=/\d$/.test(b)?'':' ';g.forEach((s,k)=>{const v=(k?s.nome:c.nomeA)||k&&s.fala!=c.tipo&&FALAS[s.fala]||'',curto=n>1?v||letra(k):'';o.set(s.id,{tipo:c.tipo,base:b,cheio:n>1?v||b+cola+letra(k):b,curto,letra:n>1&&!v?letra(k):'',parte:k,partes:n,cab:c.id})})}return o}
+export function nomesDe(m){const o=new Map();for(const g of gruposDe(m)){const c=g[0],b=rotulo(c),n=g.length,cola=/\d$/.test(b)?'':' ';g.forEach((s,k)=>{const v=(k?s.nome:c.nomeA)||k&&s.fala!=c.tipo&&FALAS[s.fala]||'',curto=n>1?v||letra(k):'';o.set(s.id,{tipo:c.tipo,base:b,cheio:n>1?v||b+cola+letra(k):b,curto,letra:n>1&&!v?letra(k):'',parte:k,partes:n,cab:c.id})})}for(const x of m.copias||[])o.set(x.id,nomeCopia(x));return o}
+// ---------- trechos copiados ----------
+// m.arranjo: a ordem em que a música toca, quando não é a da gravação; tem ids de seções e de cópias.
+// m.copias: trechos tirados da gravação com começo e fim próprios: [{id, tipo, nome, a, z: amostras da gravação, la, lz: 1 se a ponta está solta, no ponto exato, em vez de presa à batida mais perto, mudas, guia…}]. O áudio não é duplicado
+const nomeCopia=x=>({tipo:x.tipo,base:rotulo(x),cheio:rotulo(x),curto:'',letra:'',parte:0,partes:1,cab:x.id});
+export const copiasDe=(m,it)=>it?.copias||m.copias||[];
+// as cópias, com as mesmas medidas que trechos() dá às seções
+export function pecas(m,it,r=1,g=grade(m,r)){const C=m.comp,N=Math.round(fimMusica(m)/r),um=v=>g.o+Math.round((v-g.o)/C)*C,prim=p=>{let a=0,z=g.b.length-1;while(a<z){const q=(a+z)>>1;if(g.b[q]<p-.5)a=q+1;else z=q}return a},
+  ponta=(p,solta)=>{p=Math.max(0,Math.min(N,Math.round(p/r)));const k=Math.round(batidaDe(g,p)),b=Math.floor(g.b[k]);/* solta a menos de 2 milésimos da batida: é a batida */if((!solta||Math.abs(b-p)<90)&&b<=N)return{p:b,b:k,v:k};return{p,b:prim(p),v:batidaDe(g,p)}};
+  return copiasDe(m,it).map(x=>{const a=ponta(x.a,x.la),z=ponta(x.z,x.lz);return{...x,...nomeCopia(x),copia:1,ult:false,ini:a.p,fim:z.p,bi:a.b,bf:z.b,vi:a.v,vf:z.v,bg:um(a.v),bgf:um(z.v)}}).filter(x=>x.fim>x.ini)}
+// a cópia de um trecho (de trechos ou de pecas, na velocidade da gravação), com o que estava combinado nele
+export function copiar1(m,s){const g=grade(m),solta=(p,v)=>Math.abs(p-g.b[Math.round(v)])>2?1:0,o={id:id(),tipo:s.tipo,a:s.ini,z:s.fim};if(solta(s.ini,s.vi))o.la=1;if(solta(s.fim,s.vf))o.lz=1;if(s.cheio!=(TIPOS[s.tipo]||[])[0])o.nome=s.cheio;for(const k of['mudas','guia','midi','pad','aviso','laco'])if(s[k]!=null)o[k]=k=='mudas'?[...s.mudas]:s[k];return o}
+// fn mexe nas seções. A ordem própria da música continua tocando os mesmos pedaços de som: o que foi dividido entra dividido, o que foi juntado entra junto, e o que não corresponde a seção nenhuma vira cópia
+export function manterOrdem(m,fn){if(!m.arranjo?.length)return fn();const V=new Map(trechos(m).map(s=>[s.id,s])),A=ordem(m,{}),r=fn(),N=trechos(m),o=[],C=[...(m.copias||[])];
+  for(let k=0;k<A.length;){const v=V.get(A[k]);if(!v){if(C.some(x=>x.id==A[k]))o.push(A[k]);k++;continue}let j=k+1;while(j<A.length&&V.get(A[j])?.ini==V.get(A[j-1]).fim)j++;const i0=N.findIndex(s=>s.ini==v.ini);let foi=0;
+    for(;i0>=0&&j>k&&!foi;j--){const i1=N.findIndex(s=>s.fim==V.get(A[j-1]).fim);if(i1>=i0){o.push(...N.slice(i0,i1+1).map(s=>s.id));k=j;foi=1}}if(!foi){const x=copiar1(m,v);C.push(x);o.push(x.id);k++}}
+  m.copias=C.length?C:null;m.arranjo=o;arrumaOrdem(m);return r}
+// ordem igual à da gravação não é ordem própria
+export function arrumaOrdem(m){if(m.arranjo&&ordenadas(m).map(s=>s.id).join()==m.arranjo.join())m.arranjo=null;if(!m.copias?.length)m.copias=null}
 // divide a seção em que cai o compasso c (com pos, o ponto exato na gravação); devolve a parte nova, ou null se já há uma divisa ali
 export function dividirSecao(m,c,pos=null){if(!m.secoes?.length)m.secoes=[{...SEM[0],id:id()}];const L=ordenadas(m);if(!(c>0)||L.some(s=>s.compasso==c))return null;const v=L.filter(s=>s.compasso<c).pop();if(!v)return null;const cab=gruposDe(m).find(g=>g.includes(v))[0],n={id:id(),tipo:cab.tipo,compasso:c,p:1,...(pos!=null?{pos}:{})};if(v.mudas?.length)n.mudas=[...v.mudas];if(cab.guia===false)n.guia=false;m.secoes.push(n);return{nova:n,velha:v}}
 // a seção ou parte s deixa de existir e o trecho dela passa para a anterior. Se ela tinha partes, a primeira vira a seção
@@ -102,7 +120,7 @@ export function tonsDe(m,it){const L=medleyDe(m),s=it?.semis||0;return L?L.map(x
 // quanto o som da gravação anda em cada trecho: [[amostra em que começa, semitons], ...], só onde muda. m.sobe: o que falta para a gravação chegar ao tom da música, quando a cifra diz outro
 export function somDe(m,it){const L=medleyDe(m),o=[];tonsDe(m,it).forEach((s,k)=>{const v=ateSeis(s+(m.sobe||0));if(!o.length||o[o.length-1][1]!=v)o.push([L?L[k].ini:0,v])});return o}
 // tom em que a música começa ou, com fim, em que ela acaba, na ordem em que vai ser tocada: {r, m}, ou null
-export function tomDas(m,it,fim){const L=medleyDe(m),T=tonsDe(m,it);if(!L)return soa(m.tom,T[0]);const o=ordem(m,it),S=ordenadas(m),onde=id=>S.findIndex(s=>s.id==id),at=onde(o[fim?o.length-1:0]);let k=0;L.forEach((x,i)=>{if(i&&onde(x.sid)<=at)k=i});return soa(L[k].tom,T[k])}
+export function tomDas(m,it,fim){const L=medleyDe(m),T=tonsDe(m,it);if(!L)return soa(m.tom,T[0]);const o=ordem(m,it),S=ordenadas(m),onde=id=>S.findIndex(s=>s.id==id),q=o[fim?o.length-1:0],at=onde(q),cp=at<0&&copiasDe(m,it).find(x=>x.id==q);let k=0;L.forEach((x,i)=>{if(i&&(cp?x.ini<=cp.a+SR*.1:onde(x.sid)<=at))k=i});return soa(L[k].tom,T[k])}
 // semitons para a música começar no tom alvo. Entre um tom maior e um menor, vale o relativo: G e Em têm as mesmas notas
 export function semisPara(m,it,alvo){const t=tomDas(m,{...it,semis:0});return t&&alvo?meio((!t.m==!alvo.m?alvo.r:alvo.m?alvo.r+3:alvo.r-3)-t.r):null}
 // o nome desse tom, na escrita do modo da música
@@ -128,7 +146,7 @@ export function pedacosDeTodas(l){if(!l.some(f=>f.ped))return null;const P=[...n
 export function silencios(f,n,r=1){if(!f.ped)return null;const L=f.ped,o=[];L.forEach((x,k)=>{if(!x.m)return;const a=Math.round(x.a/r),z=Math.round((L[k+1]?.a??n)/r),u=o[o.length-1];if(u&&u[1]==a)u[1]=z;else o.push([a,z])});return o.length?o:null}
 export const cor=s=>(TIPOS[s.tipo]||[0,0,'#cdcac4'])[2];
 export const abrev=s=>(TIPOS[s.tipo]||['','•'])[1];
-export function ordem(m,it){const l=(it&&it.arranjo)||m.arranjo;const ok=l&&l.filter(x=>m.secoes.some(s=>s.id==x));return ok&&ok.length?ok:[...secoesDe(m)].sort((a,b)=>a.compasso-b.compasso).map(s=>s.id)}
+export function ordem(m,it){const l=(it&&it.arranjo)||m.arranjo;const C=copiasDe(m,it),ok=l&&l.filter(x=>m.secoes.some(s=>s.id==x)||C.some(s=>s.id==x));return ok&&ok.length?ok:[...secoesDe(m)].sort((a,b)=>a.compasso-b.compasso).map(s=>s.id)}
 export const razao=(m,it)=>it&&it.bpm?it.bpm/m.bpm:1;
 // a versão que é a própria gravação, sem mexer no som
 export const comoGravado=m=>({semis:-(m.sobe||0)||0,bpm:null});
@@ -138,10 +156,10 @@ export function chaveVar(m,it){const[[,s],...P]=somDe(m,it),r=razao(m,it);return
 const mk=new WeakMap(),marcaB=l=>{let v=mk.get(l);if(!v){let s=0;l.forEach((t,i)=>s+=t*(i%7+1));mk.set(l,v=l.length+'@'+s.toFixed(3))}return v};
 export const marcaGrade=m=>[m.bpm,m.comp,m.t0,m.um||0,m.batidas?marcaB(m.batidas):''].join('|');
 // tudo o que o motor precisa para tocar um item
-export function montar(m,it={},cfg={}){const r=razao(m,it),g=grade(m,r),T=trechos(m,r,g),por=Object.fromEntries(T.map(t=>[t.id,t])),ch=chaveVar(m,it),so=ch!=m.id&&Math.abs(r-1)<1e-4;
-  const rota=ordem(m,it).map(k=>por[k]).filter(Boolean).map((s,i,L)=>({sid:s.id,tipo:s.tipo,nome:s.cheio,base:s.base,curto:s.curto,letra:s.letra,cab:s.cab,parte:s.parte,partes:s.partes,/* continua a parte de antes, sem corte: a guia não anuncia */liso:!!s.parte&&!s.fala&&L[i-1]?.cab==s.cab&&L[i-1].parte==s.parte-1,ini:s.ini,fim:s.fim,bi:s.bi,bf:s.bf,vi:s.vi,vf:s.vf,bg:s.bg,bgf:s.bgf,bfC:s.bfC,fimC:s.fimC,fimD:s.fimD,ult:s.ult,/* 'secao', ou o nome de um tipo guardado por uma versão anterior: o da seção, seja qual for agora */voz:FALAS[s.fala]?s.fala:s.tipo,guia:s.guia!==false,mudas:s.mudas&&s.mudas.length?s.mudas:null,midi:s.midi||null,/* ao entrar aqui: 1 liga o pad, 0 desliga; e o recado escrito para quem toca */pad:s.pad??null,aviso:s.aviso||'',laco:s.laco?1:0}));
+export function montar(m,it={},cfg={}){const r=razao(m,it),g=grade(m,r),T=[...trechos(m,r,g),...pecas(m,it,r,g)],por=Object.fromEntries(T.map(t=>[t.id,t])),ch=chaveVar(m,it),so=ch!=m.id&&Math.abs(r-1)<1e-4;
+  const rota=ordem(m,it).map(k=>por[k]).filter(Boolean).map((s,i,L)=>({sid:s.id,...(s.copia?{copia:1}:{}),tipo:s.tipo,nome:s.cheio,base:s.base,curto:s.curto,letra:s.letra,cab:s.cab,parte:s.parte,partes:s.partes,/* continua a parte de antes, sem corte: a guia não anuncia */liso:!!s.parte&&!s.fala&&L[i-1]?.cab==s.cab&&L[i-1].parte==s.parte-1,ini:s.ini,fim:s.fim,bi:s.bi,bf:s.bf,vi:s.vi,vf:s.vf,bg:s.bg,bgf:s.bgf,bfC:s.bfC,fimC:s.fimC,fimD:s.fimD,ult:s.ult,/* 'secao', ou o nome de um tipo guardado por uma versão anterior: o da seção, seja qual for agora */voz:FALAS[s.fala]?s.fala:s.tipo,guia:s.guia!==false,mudas:s.mudas&&s.mudas.length?s.mudas:null,midi:s.midi||null,/* ao entrar aqui: 1 liga o pad, 0 desliga; e o recado escrito para quem toca */pad:s.pad??null,aviso:s.aviso||'',laco:s.laco?1:0}));
   const mx=(it.mix||{}),fx=m.faixas.map(f=>{const o={...f,...(mx[f.id]||{})};return{id:f.id,tipo:f.id.replace(/\d+$/,''),chave:so&&/^(bateria|percussao|loop)/.test(f.id)?m.id:ch,g:o.g??1,pan:o.pan||0,mudo:!!o.mudo,solo:!!o.solo,sil:silencios(f,m.n,r)}});
-  if(m.secoes.some(s=>s.pos!=null)){const N=Math.round(m.n/r);for(const s of rota)s.ate=Math.min(N,Math.max(s.fim,Math.floor(g.b[Math.min(g.b.length-1,s.bf+m.comp)])))}
+  if(m.secoes.some(s=>s.pos!=null)||rota.some(s=>s.copia)){const N=Math.round(m.n/r);for(const s of rota)s.ate=Math.min(N,Math.max(s.fim,Math.floor(g.b[Math.min(g.b.length-1,s.bf+m.comp)])))}
   return{n:Math.round(m.n/r),gr:g,rota,fx,chave:ch,r,acordes:m.acordes||[],gk:marcaGrade(m),bpm:it.bpm||m.bpm,ritmo:ritmos(m).map(x=>({b:x.b,bpm:x.bpm*r})),comp:m.comp,semis:it.semis||0,tons:tonsPara(m,it,r),pede:{semis:it.semis||0,tons:it.tons}}}
 // em: batida em que se quer entrar, quando não é o começo da seção
 // Um trecho que começa no meio do compasso é contado do tempo 1: a contagem inteira e mais as batidas até ele. Se faltava pouco para acabar o compasso, esse compasso já é a contagem
@@ -151,7 +169,8 @@ export function contagem(mt,i,comp,bars,em=null){const s=mt.rota[i];if(!s||!bars
   return{ini:Math.floor(bs?bs[0]:g.b[b0]),fim:em==null?s.ini:Math.floor(g.b[bi]),bi:b0,bf:bi,vf:em==null?s.vi??bi:bi,bg:em==null?s.bg??bi:bi,mudo:i>0||bi>g.o,bs}} // só a entrada do compasso 1 deixa ouvir o que a banda toca antes dele
 export function novaMusica(d){return{id:id(),titulo:'Sem nome',artista:'',criado:Date.now(),n:0,bpm:80,comp:4,terno:false,t0:0,tom:null,acordes:[],secoes:[],faixas:[],notas:'',yt:'',...d}}
 // aplica o resultado da análise automática
-export function comAnalise(m,a){m.semTempo=!a;/* leitura com os trechos calmos já cuidados */m.lv=2;if(!a){Object.assign(m,{bpm:80,comp:4,terno:false,t0:0,batidas:null,um:0,ritmo:null,acordes:[],arranjo:null,secoes:[{id:id(),tipo:'introducao',compasso:0}]});return m}
+export const comAnalise=(m,a)=>manterOrdem(m,()=>daAnalise(m,a));
+function daAnalise(m,a){m.semTempo=!a;/* leitura com os trechos calmos já cuidados */m.lv=2;if(!a){Object.assign(m,{bpm:80,comp:4,terno:false,t0:0,batidas:null,um:0,ritmo:null,acordes:[],secoes:[{id:id(),tipo:'introducao',compasso:0}]});return m}
   m.bpm=a.bpm;m.comp=a.comp;m.terno=a.terno;m.tom=a.tom;m.acordes=a.acordes;m.confianca=a.confianca;m.ritmo=a.ritmo?.length>1?a.ritmo:null;if(a.fixa){m.t0=a.batidas[a.um];m.batidas=null;m.um=0}else{m.batidas=a.batidas;m.um=a.um;m.t0=a.batidas[a.um]}
   // seções; a primeira sempre começa no compasso 1
-  const q=a.secoes.length?a.secoes:[{compasso:0,tipo:'introducao'}];m.secoes=q.map((s,i)=>({id:id()+i,tipo:s.tipo,compasso:i?s.compasso:0}));m.arranjo=null;return m}
+  const q=a.secoes.length?a.secoes:[{compasso:0,tipo:'introducao'}];m.secoes=q.map((s,i)=>({id:id()+i,tipo:s.tipo,compasso:i?s.compasso:0}));return m}

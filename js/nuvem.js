@@ -37,7 +37,7 @@ app.aoSalvar=x=>{visto.delete(x);if(x.nv&&!x.nv.le)x.nv.em=Date.now();if(N.dono&
 const muda=(l,b,r)=>J(l)!=J(b)&&J(r)==J(b); // a pessoa mudou aqui, e o dono não mexeu nisso desde então
 // a mesma música mudada em dois aparelhos do dono: vale o que cada um mudou desde a última vez em que estavam iguais (nv.d0). Se os dois mexeram na mesma coisa, vale a mudança mais nova.
 // BPM, tom, acordes, cifra e seções dependem uns dos outros, e vão juntos
-const GRADE=new Set('bpm comp terno t0 batidas um ritmo acordes secoes arranjo fim an tom tomO tomDe desv sobe afin reouve cifra semis bpmT tonsT'.split(' ')),de=k=>GRADE.has(k)?'grade':k;
+const GRADE=new Set('bpm comp terno t0 batidas um ritmo acordes secoes arranjo copias fim an tom tomO tomDe desv sobe afin reouve cifra semis bpmT tonsT'.split(' ')),de=k=>GRADE.has(k)?'grade':k;
 function funde(b,l,r,meu){const ks=[...new Set([b,l,r].flatMap(Object.keys))],q={},x={};for(const k of ks){const g=q[de(k)]??=[0,0];if(J(l[k])!=J(b[k]))g[0]=1;if(J(r[k])!=J(b[k]))g[1]=1}for(const k of ks){const[a,c]=q[de(k)],v=(a&&(!c||meu)?l:r)[k];if(v!==undefined)x[k]=v}x._igual=ks.every(k=>J(x[k])==J(r[k]));return x}
 // música mudada por quem recebeu o link: o que ela mudou continua, e o resto vem do dono; os volumes, faixa por faixa
 function fundeMus(b,l,r){const x=funde(b,l,r,true),mp=o=>new Map(o.faixas.map(f=>[f.id,f])),ids=o=>J(o.faixas.map(f=>f.id)),B=mp(b),L=mp(l);delete x._igual;if(ids(l)==ids(b))x.faixas=r.faixas.map(f=>{const c=L.get(f.id),a=B.get(f.id),o={};if(!c||!a)return f;for(const k of new Set([...Object.keys(f),...Object.keys(c)])){const v=J(c[k])!=J(a[k])?c[k]:f[k];if(v!==undefined)o[k]=v}return o});x._igual=J(canon(x))==J(canon(r));return x}
