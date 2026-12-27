@@ -99,11 +99,11 @@ export function manterOrdem(m,fn){if(!m.arranjo?.length)return fn();const V=new 
   for(let k=0;k<A.length;){const v=V.get(A[k]);if(!v){if(C.some(x=>x.id==A[k]))o.push(A[k]);k++;continue}let j=k+1;while(j<A.length&&V.get(A[j])?.ini==V.get(A[j-1]).fim)j++;const i0=N.findIndex(s=>s.ini==v.ini);let foi=0;
     for(;i0>=0&&j>k&&!foi;j--){const i1=N.findIndex(s=>s.fim==V.get(A[j-1]).fim);if(i1>=i0){o.push(...N.slice(i0,i1+1).map(s=>s.id));k=j;foi=1}}if(!foi){const x=copiar1(m,v);C.push(x);o.push(x.id);k++}}
   m.copias=C.length?C:null;m.arranjo=o;arrumaOrdem(m);return r}
-// estica ou encolhe o pedaço que vai da seção de até a seção ate (ids). k: 'a' muda o começo, 'z' o fim; l: {compasso, pos}. O vizinho começa ou acaba ali; o que ficar inteiro por baixo sai. Devolve quantas saíram, ou -1 se não cabe
-export function esticar(m,de,ate,k,l){const e=.12*m.bpm/60/m.comp,fim=compassoDe(m,fimMusica(m)),poe=(s,q)=>{s.compasso=q.compasso;delete s.era;if(q.pos!=null)s.pos=q.pos;else delete s.pos},onde=q=>ordenadas(m).findIndex(s=>s.id==q);let n=0;
-  if(k=='z'){let j=onde(ate);if(j<0||!ordenadas(m)[j+1]||l.compasso<ordenadas(m)[j].compasso+e)return-1;for(;;){const L=ordenadas(m),N=L[j+1];if(!N)break;if(l.compasso>=(L[j+2]?.compasso??fim)-e){juntarSecao(m,N);n++}else{poe(N,l);break}}}
-  else{const i0=onde(de),L0=ordenadas(m);if(i0<1||l.compasso>(L0[i0+1]?.compasso??fim)-e)return-1;for(;;){const i=onde(de),L=ordenadas(m),s=L[i],P=L[i-1];if(!P)break;if(P.compasso>=l.compasso-e){const era={compasso:P.compasso,pos:P.pos},pri=i==1;juntarSecao(m,P);n++;if(pri){poe(s,era);break}}else{poe(s,l);break}}}
-  if(m.arranjo){const ha=new Set([...m.secoes,...(m.copias||[])].map(s=>s.id));m.arranjo=m.arranjo.filter(x=>ha.has(x));if(!m.arranjo.length)m.arranjo=null}arrumaOrdem(m);return n}
+// muda só onde a marcação do pedaço que vai da seção de até a seção ate (ids) começa ('a') ou acaba ('z'); l: {compasso, pos}. Som, letra, acordes e BPM não mudam.
+// O vizinho cede espaço, mas nunca some: fica com pelo menos um compasso. Devolve 1 se mudou, 0 se parou no limite do vizinho, ou -1 se não cabe
+export function esticar(m,de,ate,k,l){const e=.12*m.bpm/60/m.comp,fim=compassoDe(m,fimMusica(m)),L=ordenadas(m),i=L.findIndex(s=>s.id==de),j=L.findIndex(s=>s.id==ate),fica=s=>({compasso:s.compasso,pos:s.pos}),poe=(s,q)=>{s.compasso=q.compasso;delete s.era;if(q.pos!=null)s.pos=q.pos;else delete s.pos};if(i<0||j<0)return-1;
+  if(k=='z'){const N=L[j+1];if(!N||l.compasso<L[j].compasso+e)return-1;const lim=Math.ceil((L[j+2]?.compasso??fim)-1e-6)-1;if(l.compasso>lim){poe(N,lim>N.compasso?{compasso:lim}:fica(N));return 0}poe(N,l);return 1}
+  const P=L[i-1];if(!P||l.compasso>(L[i+1]?.compasso??fim)-e)return-1;const lim=Math.floor(P.compasso+1e-6)+1;if(l.compasso<lim){poe(L[i],lim<L[i].compasso?{compasso:lim}:fica(L[i]));return 0}poe(L[i],l);return 1}
 // ordem igual à da gravação não é ordem própria
 export function arrumaOrdem(m){if(m.arranjo&&ordenadas(m).map(s=>s.id).join()==m.arranjo.join())m.arranjo=null;if(!m.copias?.length)m.copias=null}
 // divide a seção em que cai o compasso c (com pos, o ponto exato na gravação); devolve a parte nova, ou null se já há uma divisa ali
