@@ -9,10 +9,10 @@ export function aquecer(q=quantos()){while(banco.length<q){const w=novo();banco.
 const pega=q=>{clearTimeout(limpa);const l=banco.splice(0,q);while(l.length<q)l.push(novo());return l},devolve=l=>{for(const w of l)if(!w.morto&&banco.length<quantos())banco.push(w);else w.mata();aquecer(0)};
 // ---------- quem trabalha quando ----------
 // com a música tocando, cada trabalhador descansa entre um bloco e outro: no Palco, tanto quanto trabalhou; no Estúdio, menos. Um pedido da pessoa para os que são só adiantamento
-const ativos=new Set();let toca=0,serie=0;const ritmo=()=>{const u=[...ativos].some(a=>a.urgente);for(const a of ativos){const v=u&&!a.urgente?-1:toca&&!a.urgente?1:toca;if(a.folga!==v){a.folga=v;for(const w of a.W)w.w.postMessage({t:'folga',v})}}};
+const ativos=new Set();let toca=0,serie=0;const ritmo=()=>{const u=[...ativos].some(a=>a.urgente);for(const a of ativos){const v=u&&!a.urgente?-1:toca&&!a.urgente?1:/* a pessoa espera este com a música tocando: quase sem descanso */a.viva?Math.min(toca,.15):toca;if(a.folga!==v){a.folga=v;for(const w of a.W)w.w.postMessage({t:'folga',v})}}};
 export const tocando=v=>{if(v!=toca){toca=v;ritmo()}};
 // N: amostras da versão nova; som: [[amostra da gravação em que começa, semitons], ...], um para cada trecho em outro tom; de: de onde ela vai tocar; barras: amostras em que há um tempo 1, para as emendas; faixas: [{id, chave}]
-export async function fazerVersao({n,razao,som,chave,faixas,de=0,barras=[],urgente,prog=()=>{},aoAndar=()=>{},sinal={}}){const j=++serie,N=Math.round(n/razao),nb=Math.ceil(N/BL),W0=quantos(),
+export async function fazerVersao({n,razao,som,chave,faixas,de=0,barras=[],urgente,viva,prog=()=>{},aoAndar=()=>{},sinal={}}){const j=++serie,N=Math.round(n/razao),nb=Math.ceil(N/BL),W0=quantos(),
   // medley: onde o tom muda, na versão nova. Nenhum trecho passa de um tom para outro, e as outras emendas ficam longe dali
   F=som.slice(1).map(([a])=>Math.round(a/razao)),semisEm=p=>{let k=0;while(k<F.length&&F[k]<=p)k++;return som[k][1]},cabe=x=>x>12*BL&&x<N-12*BL&&F.every(f=>Math.abs(f-x)>8*BL),perto=p=>{let b=null;for(const x of barras)if(cabe(x)&&(b==null||Math.abs(x-p)<Math.abs(b-p)))b=x;return b};
   // trechos na ordem em que interessam: do ponto pedido ao fim, e depois o começo. Com processador sobrando, o mais comprido é feito em dois
@@ -20,7 +20,7 @@ export async function fazerVersao({n,razao,som,chave,faixas,de=0,barras=[],urgen
   while(S.length*faixas.length<W0&&S.length<5){let k=0;S.forEach((s,i)=>{if(s[1]-s[0]>S[k][1]-S[k][0])k=i});const[p,q]=S[k],c=q-p>48*BL?perto((p+q)/2):null;if(c==null||c-p<16*BL||q-c<16*BL)break;S.splice(k,1,[p,c],[c,q])}
   const linhas=S.flatMap(([p,z],seg)=>faixas.map(f=>({faixa:f.id,chave:f.chave,a:p,z,seg,semis:semisEm(p)}))).map((x,l)=>({...x,l,ini:primeiro(x.a),ate:primeiro(x.a),fim:false})),q=Math.min(W0,linhas.length),W=pega(q),carga=W.map(()=>[]),peso=W.map(()=>0);
   for(const x of linhas){let k=0;peso.forEach((p,i)=>{if(p<peso[k])k=i});carga[k].push(x);x.w=k;peso[k]+=x.z-x.a}
-  const t0=performance.now(),eu={urgente:!!urgente,W,folga:0},avisadas=new Set();ativos.add(eu);sinal.urgir=v=>{eu.urgente=v;ritmo()};
+  const t0=performance.now(),eu={urgente:!!urgente,viva,W,folga:0},avisadas=new Set();ativos.add(eu);sinal.urgir=v=>{eu.urgente=v;ritmo()};
   // o que está pronto em todas as faixas: em cada faixa, do começo de cada linha até onde ela chegou
   let R=[];const conta=()=>{let L=[[0,nb]];for(const f of faixas){const r=linhas.filter(x=>x.faixa==f.id&&x.ate>x.ini);L=L.flatMap(p=>r.map(x=>[Math.max(p[0],x.ini),Math.min(p[1],x.ate)])).filter(p=>p[1]>p[0])}R=[];for(const p of L.sort((x,y)=>x[0]-y[0])){const u=R[R.length-1];if(u&&p[0]<=u[1])u[1]=Math.max(u[1],p[1]);else R.push(p)}};
   const anda=m=>{const x=linhas[m.l];if(m.t=='cortou'){linhas[m.novo]={...x,l:m.novo,a:m.a,ini:primeiro(m.a),ate:primeiro(m.a),fim:false};x.z=m.a;return}
