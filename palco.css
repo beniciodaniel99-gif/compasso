@@ -83,3 +83,6 @@ body[data-tela=palco] main{overflow:hidden}
 @media(max-width:1300px) and (min-width:900px){.pt .hora{display:none}.bpmc .tq{min-width:56px;font-size:14px}.bpmc>button{min-width:36px}.bpmc>div{width:66px}}
 @media(max-width:1130px) and (min-width:900px){.pt>.lamp{display:none}.bpmc input{font-size:23px}}
 @media(max-width:1000px) and (min-width:900px){.pt .cx b{font-size:25px}.pt .bt.fun{min-width:42px;font-size:12px}.bpmc>button{min-width:32px}.bpmc>div{width:60px}.bpmc .tq{min-width:46px;font-size:13px}}
+
+.bpmc .tq{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.vinc{display:grid;gap:14px}.vinc .espera{margin:0;font-size:18px;font-weight:650;line-height:1.3;display:flex;gap:8px;align-items:center}.vinc dl{margin:0;display:grid}.vinc dl>div{display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:52px;border-bottom:1px solid var(--lin)}.vinc dt{color:var(--t2)}.vinc dd{margin:0;font-weight:650;overflow-wrap:anywhere}.vinc .nota{margin:0}
