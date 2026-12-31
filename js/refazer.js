@@ -12,7 +12,7 @@ export function analisarDeNovo(m,op={}){return enfileirar(m.titulo,async(d,sinal
     comAnalise(m,r.an);m.an=3;m.afin=ouv.afin;delete m.reouve;cifraDepoisDeAnalisar(m);palco.mudouMusica(m);await salvarMusica(m,true);app.aoMudar?.(m);return{ouvido:r.an.ouvido}},{mus:m.id})}
 // só o tom e os acordes, na grade que já está certa: BPM, seções e volumes ficam como estão
 export function ouvirAcordes(m){return enfileirar(m.titulo,async(d,sinal)=>{const est=app.est;sinal.aoCancelar=novoEst;est.prog=p=>d('Lendo as faixas',p*.1);const x=await est.pede({t:'reler',chave:m.id,n:m.n,faixas:m.faixas.map(f=>f.id)});if(sinal.fim)throw new Cancelado('cancelado');if(!x)throw new Error('Esta música só tem click e guia: não há o que ouvir.');
-    const{T,um,comp}=gradeDe(m),r=await ouvir(x,{sinal,so:'acordes',grade:{T,um,comp},prog:q=>d(q.fase=='ouvindo'?'Ouvindo os acordes de novo':'Carregando o motor de análise',q.fase=='ouvindo'?.15+.85*q.p:.1+.05*q.p,q.resta)});if(sinal.fim)throw new Cancelado('cancelado');
+    const{T,um,comp}=gradeDe(m),r=await ouvir(x,{sinal,so:'acordes',grade:{T,um,comp,mc:m.comps||null},prog:q=>d(q.fase=='ouvindo'?'Ouvindo os acordes de novo':'Carregando o motor de análise',q.fase=='ouvindo'?.15+.85*q.p:.1+.05*q.p,q.resta)});if(sinal.fim)throw new Cancelado('cancelado');
     /* sem cifra, o tom que a pessoa escolheu na lista continua valendo */const mao=!m.cifra&&m.tomDe=='mao'&&m.tom;m.tom=r.tom;m.acordes=r.acordes;m.afin=r.afin;delete m.reouve;cifraDepoisDeAnalisar(m);if(mao){m.tom=mao;m.tomDe='mao'}palco.mudouMusica(m);await salvarMusica(m,true);app.aoMudar?.(m);palco.avisa();return m},{mus:m.id})}
 app.ouvirAcordes=ouvirAcordes;
 // pergunta antes: a análise nova troca a grade, o tom, os acordes e as seções

@@ -1,15 +1,15 @@
 // Compasso — transforma o que as redes ouviram em andamento, compassos, acordes, tom e seções.
-import{ataques,energia,cromas,escala}from'./analise.js';import{PARTES,SRO}from'./ouvido.js';import{QB,andamento}from'./andamento.js';
+import{ataques,energia,cromas,escala}from'./analise.js';import{PARTES,SRO}from'./ouvido.js';import{alturaDe,compEm,QB,andamento}from'./andamento.js';
 const QA=SRO/512;
 // ---------- acordes ----------
 // tríades: maior, menor, com quarta, com segunda, diminuta, aumentada
 const TIPO=['','m','4','9','°','+'],BAIXOS=[[4,7,2,10],[3,7,10,2],[7],[7],[3,6],[]];
 const EST=[{r:-1,t:-1,b:-1,i:0,j:73,c:0}];for(let t=0;t<6;t++)for(let r=0;r<12;r++){EST.push({r,t,b:0,i:1+t*12+r,j:74+r,c:[0,0,.9,1.1,1.2,2][t]});for(const b of BAIXOS[t])EST.push({r,t,b,i:1+t*12+r,j:74+(r+b)%12,c:[0,0,.9,1.1,1.2,2][t]+(b==4||b==3||b==7?.5:1.1)})}
 const dentroTom=(o,k)=>{if(o.r<0)return 1;const d=((o.r-k.r)%12+12)%12,E=k.m?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11];if(!E.includes(d))return 0;const q=k.m?{0:1,2:4,3:0,5:1,7:1,8:0,10:0}[d]:{0:0,2:1,4:1,5:0,7:0,9:1,11:4}[d];return q===o.t||(k.m&&d==7&&o.t==0)||((o.t==2||o.t==3)&&d!=11)?1:.4};
-function acordes(S,bt,pos,comp,tom){const T=S.length/100,n=bt.length,K=EST.length,L=new Float32Array(100),E=[];
+function acordes(S,bt,pos,comp,tom,cp=()=>comp){const T=S.length/100,n=bt.length,K=EST.length,L=new Float32Array(100),E=[];
   for(let i=0;i<n;i++){const f=bt[i+1]??bt[i]+(bt[i]-bt[i-1]||.6),a=Math.min(T-1,Math.max(0,Math.round(bt[i]*QA))),z=Math.max(a+1,Math.min(T,Math.round(f*QA)));L.fill(0);for(let t=a;t<z;t++)for(let c=0;c<86;c++)L[c]+=Math.log(S[t*100+c]+3e-3);const g=22/(z-a);E.push(EST.map(e=>g*(L[e.i]+.7*L[e.j])-3*e.c+(tom?3*dentroTom(e,tom):0)))}
   // trocar de acorde custa pouco no tempo 1, mais no meio do compasso e bem mais fora dele
-  const custo=i=>{const p=pos(i);return p==0?10:comp%2==0&&p==comp/2?19:30};let D=Float64Array.from(E[0]||[]);const V=[];
+  const custo=i=>{const p=pos(i),c=cp(i);return p==0?10:c%2==0&&p==c/2?19:30};let D=Float64Array.from(E[0]||[]);const V=[];
   for(let i=1;i<n;i++){let b=0;for(let k=1;k<K;k++)if(D[k]>D[b])b=k;const q=new Int16Array(K),N=new Float64Array(K),c=custo(i);for(let k=0;k<K;k++){
       // só o baixo mudou: a troca é mais leve
       let m=D[k],w=k;const v=D[b]-c;if(v>m){m=v;w=b}q[k]=w;N[k]=m+E[i][k]}D=N;V.push(q)}
@@ -21,7 +21,7 @@ function nomear(S,seg,tom){const[a,z]=seg.q.map(v=>Math.round(v*QA)),e=seg.e,N=e
 function acharTom(ac,bt){const w=new Float64Array(144),dur=i=>(bt[i+1]??bt[i]+.6)-bt[i];let tot=0;ac.forEach((e,i)=>{if(e.r<0)return;const d=dur(i);tot+=d;w[e.r*12+e.t]+=d});let best=null;
   for(let r=0;r<12;r++)for(const m of[0,1]){let s=0;for(let q=0;q<12;q++)for(let t=0;t<6;t++){const d=w[q*12+t];if(d)s+=d*(dentroTom({r:q,t},{r,m})-.55)}s/=tot||1;const g=(k,t)=>w[((r+k)%12)*12+t]/(tot||1);s+=m?.55*g(0,1)+.18*g(7,1)+.22*g(7,0)+.1*g(5,1):.55*g(0,0)+.25*g(7,0)+.2*g(5,0);const ult=ac.filter(e=>e.r>=0).slice(-3).pop();if(ult&&ult.r==r&&ult.t==m)s+=.05;const pri=ac.find(e=>e.r>=0);if(pri&&pri.r==r&&pri.t==m)s+=.05;if(!best||s>best.s)best={r,m,s}}return{r:best.r,m:best.m}}
 // acordes e tom, a partir do que as redes ouviram e de uma grade de batidas
-export function lerAcordes(S,{T,um,comp},dur=T[T.length-1]+.6){const pos=i=>((i-um)%comp+comp)%comp;let ac=acordes(S,T,pos,comp),tom=acharTom(ac,T);ac=acordes(S,T,pos,comp,tom);tom=acharTom(ac,T);
+export function lerAcordes(S,{T,um,comp,mc},dur=T[T.length-1]+.6){const pos=i=>mc?alturaDe(mc,i-um):((i-um)%comp+comp)%comp,cp=i=>mc?compEm(mc,i-um).comp:comp;let ac=acordes(S,T,pos,comp,null,cp),tom=acharTom(ac,T);ac=acordes(S,T,pos,comp,tom,cp);tom=acharTom(ac,T);
   const lista=[];let k=0;while(k<ac.length){let z=k+1;while(z<ac.length&&ac[z]==ac[k])z++;const nome=nomear(S,{q:[T[k],T[z]??dur],e:ac[k]},tom);if(!lista.length||lista[lista.length-1].nome!=nome)lista.push({b:k-um,nome});k=z}
   if(lista[0]?.nome=='N.C.'&&lista.length>1)lista.shift();return{tom,lista,ac}}
 // ---------- seções ----------

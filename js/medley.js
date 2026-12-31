@@ -1,5 +1,5 @@
 // Compasso — medley: onde começa cada música de dentro de uma gravação, e em que tom ela está.
-import{medleyDe,trechos,dividirSecao,id}from'./musica.js';import{notasDe}from'./alinhar.js';
+import{medidas,barraDe,umPerto,medleyDe,trechos,dividirSecao,id}from'./musica.js';import{notasDe}from'./alinhar.js';
 const m12=x=>((x%12)+12)%12,MAIOR=[0,2,4,5,7,9,11];
 // cada acorde vira [batida em que entra, em que sai, notas, fundamental, menor?], contadas do compasso 1
 function falas(m){const A=m.acordes||[],fim=trechos(m).at(-1),z=fim?fim.bf-m.comp*5:0;return A.map((a,i)=>{const w=notasDe(a.nome),r=/^([A-G])([#b])?/.exec(a.nome);return w&&r?{a:a.b,z:Math.min(A[i+1]?.b??z,a.b+m.comp*4),w,r:m12({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[r[1]]+(r[2]=='#'?1:r[2]=='b'?-1:0)),m:/^[A-G][#b]?m(?!aj)/.test(a.nome)}:null}).filter(x=>x&&x.z>x.a)}
@@ -23,4 +23,4 @@ export function marcar(m,s,nome,tom){const F=falas(m),L=medleyDe(m),b=(trechos(m
   /* a primeira marca: o tom do medley passa a ser o da primeira música. Antes, era o que mais se ouvia na gravação inteira. O escrito na cifra e o escolhido à mão continuam */if(!L&&!m.tomDe){const q=tomEntre(m,Math.max(0,a),b,F);if(q)m.tom=q}
   s.mus={k:id(),r:t.r,m:t.m?1:0,...(nome?{nome}:{})};return s.mus}
 // a mudança x vira uma música do medley: na seção que já começa ali ou numa parte nova
-export function separar(m,x){let s=x.sid&&m.secoes.find(s=>s.id==x.sid);if(!s)s=dividirSecao(m,x.c)?.nova;return s?marcar(m,s,null,x.para):null}
+export function separar(m,x){let s=x.sid&&m.secoes.find(s=>s.id==x.sid);if(!s){const M=medidas(m);s=dividirSecao(m,M.length>1?Math.round(barraDe(M,umPerto(M,x.b))):x.c)?.nova}return s?marcar(m,s,null,x.para):null}

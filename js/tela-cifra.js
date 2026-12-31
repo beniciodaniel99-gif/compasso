@@ -1,6 +1,6 @@
 // Compasso — a cifra: vem de um PDF ou de um texto, é ligada à gravação e anda com a música no Estúdio e no Palco.
 import{app,enfileirar,cancelar,tarefas,salvarMusica,salvarCfg,comOrdem}from'./estado.js';import{Trab}from'./motor.js';import{motor as motorDe}from'./motores.js';import{Cancelado,emTempo}from'./processar.js';
-import{manterOrdem,SR,transpor,grade,cor,id,rotulo,marcaGrade,nomeTom,gradeDe,porGrade,musEm,tonsPara,tonsTxt,escolhido}from'./musica.js';import{$,$$,ic,esc,janela,avisar,menu,perguntar}from'./ui.js';import{palco}from'./tela-palco.js';import*as bd from'./dados.js';
+import{barraDe,medidas,manterOrdem,SR,transpor,grade,cor,id,rotulo,marcaGrade,nomeTom,gradeDe,porGrade,musEm,tonsPara,tonsTxt,escolhido}from'./musica.js';import{$,$$,ic,esc,janela,avisar,menu,perguntar}from'./ui.js';import{palco}from'./tela-palco.js';import*as bd from'./dados.js';
 import{interpretarTexto,interpretarPDF,tomDe,tonalidade,cabeNoTom,herdar}from'./cifra.js';import{mistura,naLinha,limpar}from'./alinhar.js';import{arrumar}from'./nomes.js';
 export const CLUBE=t=>'https://www.cifraclub.com.br/?q='+encodeURIComponent(t);
 const ehPDF=f=>/\.pdf$/i.test(f.name||'')||f.type=='application/pdf',/* linha que alguém canta: nem título, nem recado, nem só acordes */cantada=l=>l.s==null&&!l.n&&limpar(l.l).t.length>2,seg=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
@@ -31,7 +31,7 @@ export function tomNaMao(m,t){const a=m.tom,A=m.acordes||[];m.tomO??=a;m.tom=t;m
 // quantos semitons há dos acordes escritos aos ouvidos: o deslocamento em que os dois mais concordam
 function melhorSemis(m){const c=m.cifra;let b=null;for(let s=0;s<12;s++){const v=mistura({linhas:c.linhas,vez:c.vez,semis:s,tomE:escrita(c)},{...batidas(m),tom:tomOuv(m),acordes:paraBat(m,c.ouv)}).bate+(s==((c.semis||0)+12)%12?.03:0);if(!b||v>b[1])b=[s,v]}c.semis=b[0];c.bate=Math.min(1,b[1])}
 // ---------- grade da música, em segundos ----------
-function batidas(m){const g=grade(m);let a=0,z=g.b.length;while(a<z-1&&g.b[a]<-SR*.05)a++;while(z>a+2&&g.b[z-1]>m.n+SR*.1)z--;return{bt:Array.from(g.b.subarray(a,z),v=>v/SR),off:g.o-a,comp:m.comp}}
+function batidas(m){const g=grade(m);let a=0,z=g.b.length;while(a<z-1&&g.b[a]<-SR*.05)a++;while(z>a+2&&g.b[z-1]>m.n+SR*.1)z--;return{bt:Array.from(g.b.subarray(a,z),v=>v/SR),off:g.o-a,comp:m.comp,mc:g.mc||null}}
 const paraSeg=(m,l)=>{const g=grade(m);return l.map(a=>[Math.round((g.b[a.b+g.o]??0)/SR*1e3)/1e3,a.nome])};
 const paraBat=(m,l)=>{const g=grade(m),o=[];for(const[t,nome]of l){const p=t*SR;let a=0,z=g.b.length;while(a<z){const k=(a+z)>>1;if(g.b[k]<=p)a=k+1;else z=k}const b=(a&&p-g.b[a-1]<(g.b[a]??1e12)-p?a-1:a)-g.o,u=o[o.length-1];if(u&&u.b>=b)u.nome=nome;else if(!u||u.nome!=nome)o.push({b,nome})}return o};
 // ---------- entrada ----------
@@ -89,6 +89,8 @@ const intactos=m=>{const c=m.cifra;if(!c.usa)return true;const N=noTom(m,mistura
 export async function reler(m){const c=m.cifra?.vez?.length&&m.cifra.s!='X'?m.cifra:null,livre=c&&intactos(m);let mudouG=false;
   if(m.batidas&&!m.terno){const w=new Trab('./trabalho-cifra.js');try{const mk=marcaGrade(m),r=await w.pede({t:'calmar',chave:m.id,g:gradeDe(m),dur:m.n/SR});if(r&&marcaGrade(m)==mk){porGrade(m,r);mudouG=true}}finally{w.mata()}}
   const h=c?herdar(c.linhas):0,era=c&&JSON.stringify(c.vez);if(mudouG||h)await mudou(m,mudouG);let volta=false;if(livre)try{await ligarCifra(m,0,1)?.fim}catch(e){/* cancelada: tenta de novo na próxima vez que o app abrir */volta=e.message=='cancelado'}if(!volta){m.lv=2;await salvarMusica(m,true)}return mudouG||!!h||!!c&&JSON.stringify(m.cifra?.vez)!=era}
+// a grade mudou de compasso: a cifra é ligada de novo, se a pessoa não mexeu nos acordes à mão
+export const religar=m=>m.cifra?.vez?.length&&m.cifra.s!='X'?Promise.resolve(ligarCifra(m,0,1)?.fim).catch(()=>{}):Promise.resolve();
 // tudo: mudou também o tom, e com ele a versão que toca
 const mudou=async(m,tudo)=>{palco.mudouMusica(m,null,!tudo);await salvarMusica(m,true);tudo?app.aoMudar?.(m):app.aoMudar?.(m,1);palco.avisa()};
 // ---------- acordes e partes da cifra na linha do tempo ----------
@@ -101,7 +103,7 @@ export function cifraDepoisDeAnalisar(m){const c=m.cifra;m.tomO=m.tom;delete m.d
 // as seções passam a ser as partes da cifra. O que estava combinado em cada seção antiga (faixas mudas, guia calada, MIDI, recado, pad, repetição e onde começa outra música do medley) passa para a que fica no lugar dela
 const usarPartes=m=>manterOrdem(m,()=>dasPartes(m));
 function dasPartes(m){const g=grade(m),v=new Set(),o=[],V=[...m.secoes].sort((a,b)=>a.compasso-b.compasso);
-  for(const p of m.cifra.partes||[]){let k=g.b.findIndex(b=>b>=p.t*SR-SR*.2);if(k<0)continue;const c=Math.max(0,Math.round((k-g.o)/m.comp));if(v.has(c))continue;v.add(c);o.push({id:id()+o.length,tipo:p.tipo||'verso',compasso:c,...(p.tipo?{}:{nome:p.nome.slice(0,24)})})}
+  for(const p of m.cifra.partes||[]){let k=g.b.findIndex(b=>b>=p.t*SR-SR*.2);if(k<0)continue;const c=Math.max(0,Math.round(barraDe(medidas(m),k-g.o)));if(v.has(c))continue;v.add(c);o.push({id:id()+o.length,tipo:p.tipo||'verso',compasso:c,...(p.tipo?{}:{nome:p.nome.slice(0,24)})})}
   if(!o.length)return false;if(!v.has(0))o.push({id:id()+'i',tipo:'introducao',compasso:0});o.sort((a,b)=>a.compasso-b.compasso);
   // faixas mudas e guia: as da seção antiga que ocupava a maior parte do lugar da nova
   const fim=(L,k)=>L[k+1]?.compasso??1e6;o.forEach((s,k)=>{let q=null,mx=0;V.forEach((a,j)=>{const t=Math.min(fim(o,k),fim(V,j))-Math.max(s.compasso,a.compasso);if(t>mx){mx=t;q=a}});if(q?.mudas?.length)s.mudas=[...q.mudas];if(q?.guia===false)s.guia=false});
@@ -171,7 +173,7 @@ export async function cifraSolta(arq){let c;try{c=await interpretarPDF(await arq
 // a música na ordem em que vai ser tocada: cada seção com as linhas dela; onde não há letra, os acordes por compasso
 export function montaPalco(m,mt){const c=m.cifra?.vez?.length?m.cifra:null,troca=c&&porTrecho(m,mt.tons),tl=(n,q)=>{const x=musEm(mt,q-mt.gr.o);return transpor(transpor(n,x.semis,x.tom),-(c?.capoV||0))},g=mt.gr,r=mt.r,E=[],h=[],SG=p=>p*r/SR,A=mt.acordes||[],C=mt.comp;/* acordes e compasso do que o motor carregou: a grade pode ter mudado no Estúdio com a música tocando */
   // tempo 1 em ou depois de b, e em ou antes: um trecho cortado à mão pode começar no meio de um compasso
-  const sobe=b=>b+(C+1-g.f[b])%C,desce=b=>b-g.f[b]+1;
+  const sobe=b=>{while(g.f[b]>1)b++;return b},desce=b=>b-g.f[b]+1;
   // compassos de b0 a b1, quatro por fileira
   const comp=(k,b0,b1)=>{const o=[],I=[];for(let b=b0;b<b1-.5;b=sobe(b+1)){I.push(b);const l=[],z=sobe(b+1);for(let q=b;q<(mt.rota[k].ult?z:Math.min(b1,z));q++){const a=A.find(a=>a.b==q-g.o);if(a)l.push([q,a.nome])}if(b==b0&&!l.some(x=>x[0]==b)){let u=null;for(const a of A){if(a.b>b-g.o)break;u=a}if(u)l.unshift([b,u.nome])}o.push(l.length?l.map(([q,n])=>`<b data-q="${q}">${esc(tl(n,q))}</b>`).join(''):`<b class="ig" data-q="${b}">%</b>`)}for(let i=0;i<o.length;i+=4){E.push({k,b0:I[i],t:SG(g.b[I[i]]),n:h.length});h.push(`<div class="cb" data-e="${E.length-1}">${o.slice(i,i+4).map(x=>`<span>${x}</span>`).join('')}</div>`)}};
   const bat=p=>{let a=0,z=g.b.length;while(a<z){const q=(a+z)>>1;if(g.b[q]<=p)a=q+1;else z=q}return a-1};

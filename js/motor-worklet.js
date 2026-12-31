@@ -3,6 +3,10 @@
 const BL=65536,XF=882,CALA=350; // bloco de áudio; emenda de 20 ms nos saltos; 8 ms para calar um pedaço
 // vi e vf: onde o trecho começa e acaba, em batidas, com a parte quebrada quando a divisa não caiu numa batida; bg e bgf: o tempo 1 mais perto, por onde a guia conta
 const comAltura=R=>{for(const s of R){s.vi??=s.bi;s.vf??=s.bf;s.bg??=s.bi;s.bgf??=s.bfC??s.bf}return R},comFim=c=>{if(c){c.vf??=c.bf;c.bg??=c.bf}return c||null};
+// compasso da batida v (contada do começo da grade): num medley, cada música pode ter o dela. b: batida em que ele começa a valer; z: onde outro o substitui
+const med=(g,v)=>{const M=g.mc;if(!M)return g.M1??={b:g.o,comp:g.comp,terno:g.terno,z:1/0};const L=g.ML??=M.map((x,k)=>({b:g.o+x.b,comp:x.comp,terno:x.terno,z:M[k+1]?g.o+M[k+1].b:1/0}));let k=0;while(L[k+1]&&L[k+1].b<=v+1e-6)k++;return L[k]};
+// q tempos 1 para a frente (ou para trás) a partir do tempo 1 b
+const tempos1=(g,b,q)=>{while(q>0){const s=med(g,b);b=Math.min(b+s.comp,s.z);q--}while(q<0){const s=med(g,b-1);b=s.b+Math.floor((b-1-s.b)/s.comp)*s.comp;q++}return b};
 class Deck{constructor(){this.zera()}
   zera(){this.segura=0;this.fx=[];this.n=0;this.gr=null;this.rota=[];this.i=0;this.pos=0;this.toca=false;this.loop=0;this.la=0;this.lz=0;this.salto=null;this.entraEm=null;this.xf=null;this.entra=XF;this.porta=0;this.portaAlvo=0;this.bi=0;this.fade=1;this.fadeAlvo=1;this.fadePasso=0;this.semClick=false;this.trans=null;this.encerra=false;this.disparou=false;this.faltas=0;this.falt=[];this.ver=0;this.cont=null;this.sobra=null;this.morre=false;this.acabou=false;this.ag=null;this.vir=null;this.viva=false}
   get seg(){return this.cont||this.rota[this.i]}
@@ -38,7 +42,7 @@ class Motor extends AudioWorkletProcessor{
     case'pausar':for(const x of this.d)x.portaAlvo=0;break;
     case'ativo':this.at=m.d;break;
     case'salto':if(D.cont&&D.toca){if(m.v&&D.rota[m.v.i]&&!m.v.rel){D.i=m.v.i;D.ent=D.i;this.confere(D);const b=m.v.bi!=null?D.gr.b[m.v.bi]:null;D.entraEm=b!=null?Math.floor(b):null;this.acertaCont(D)}D.salto=null;break} // na contagem, escolhe em qual seção ela vai entrar
-      if(m.v&&m.v.rel){const A=D.salto,v=m.v;v.i=D.i;if(A&&A.quando=='mesmo'){if(A.rel){v.rel+=A.rel;if(!v.rel){D.salto=null;break}}else{v.i=A.i;v.bi=(A.bi??D.rota[A.i].bi)+v.rel*D.gr.comp;v.rel=0;this.cabe(D,v)}}}
+      if(m.v&&m.v.rel){const A=D.salto,v=m.v;v.i=D.i;if(A&&A.quando=='mesmo'){if(A.rel){v.rel+=A.rel;if(!v.rel){D.salto=null;break}}else{v.i=A.i;{const b=A.bi??D.rota[A.i].bi;v.bi=D.gr.mc?tempos1(D.gr,b,v.rel):b+v.rel*D.gr.comp}v.rel=0;this.cabe(D,v)}}}
       D.salto=m.v&&D.rota[m.v.i]?{i:m.v.i,quando:m.v.quando,em:null,bi:m.v.bi??null,rel:m.v.rel||0,volta:!!m.v.volta}:null;if(D.salto&&D.salto.quando!='fim'){this.marcaSalto(D);if(D.salto.em!=null)this.calar(D)}break;
     case'loop':D.loop=m.v;D.la=m.a??D.i;D.lz=m.z??D.i;this.confere(D);break; // de la até lz: um trecho só, ou todas as partes da seção
     // só o click: a contagem se repete até a pessoa mandar a banda entrar. 1: segura; 2: conta mais uma vez, com a guia, e entra
@@ -64,26 +68,30 @@ class Motor extends AudioWorkletProcessor{
     case'som':this.toca1(m.v,0,m.g??1,m.c||'click');break;
   }}
   // em que altura do compasso fica v: 0 é o tempo 1
-  fase(D,v){const C=D.gr.comp,x=(((v-D.gr.o)%C)+C)%C;return x<1e-6||x>C-1e-6?0:x}
+  fase(D,v){const s=med(D.gr,v),C=s.comp,x=(((v-s.b)%C)+C)%C;return x<1e-6||x>C-1e-6?0:x}
+  // altura, no compasso que soa em torno de v, que corresponde a entrar no trecho q: 0 se ele começa num tempo 1; senão, faltam para o tempo 1 as mesmas batidas que faltam nele
+  altura(D,q,v){const f=this.fase(D,q);if(!f||!D.gr.mc)return f;const a=med(D.gr,q),b=med(D.gr,v),r=Math.min(a.comp-f,a.z-q);return(b.comp-r%b.comp)%b.comp}
+  // batida k na contagem ou na música: em que tempo do compasso cai
+  tempoDe(D,k){const c=D.cont;return c&&c.f0!=null?(c.f0+k-c.bi)%c.comp+1:D.gr.f[k]}
   // salto marcado: 'mesmo' pula na próxima batida e cai no mesmo tempo do compasso escolhido; 'compasso' espera o ponto do compasso em que o destino começa: o próximo tempo 1 ou, num trecho cortado à mão, a altura do corte
-  marcaSalto(D){const g=D.gr,C=g.comp,R=D.rota,S=D.salto,N=g.b.length;let k=D.bi;S.em=null;S.para=S.bi!=null&&g.b[S.bi]!=null?Math.floor(g.b[S.bi]):null;
-    if(S.quando=='mesmo'){while(k<N&&g.b[k]-D.pos<sampleRate*.06)k++;if(S.rel&&k<N){S.i=D.i;S.bi=k-g.f[k]+1+S.rel*C;this.cabe(D,S);S.para=Math.floor(g.b[S.bi])}
+  marcaSalto(D){const g=D.gr,R=D.rota,S=D.salto,N=g.b.length;let k=D.bi;S.em=null;S.para=S.bi!=null&&g.b[S.bi]!=null?Math.floor(g.b[S.bi]):null;
+    if(S.quando=='mesmo'){while(k<N&&g.b[k]-D.pos<sampleRate*.06)k++;if(S.rel&&k<N){S.i=D.i;S.bi=tempos1(g,k-g.f[k]+1,S.rel);this.cabe(D,S);S.para=Math.floor(g.b[S.bi])}
       const r=R[S.i],em=g.b[k],onde=q=>{/* o tempo escolhido pode já ser de outro trecho */let j=-1;const p=g.b[q];if(p!=null)R.forEach((r,x)=>{if(p>r.ini-1&&p<r.fim-.5&&(j<0||Math.abs(x-S.i)<Math.abs(j-S.i)))j=x});return j};
-      let q=S.bi!=null?S.bi+g.f[k]-1:r.bi+(g.f[k]-g.f[r.bi]+C)%C,j=S.bi==null&&!(g.b[q]<r.fim)?-1:onde(q);
+      const C=med(g,S.bi??r.bi).comp,fk=(g.f[k]-1)%C+1;let q=S.bi!=null?S.bi+fk-1:r.bi+(fk-g.f[r.bi]+C)%C,j=S.bi==null&&!(g.b[q]<r.fim)?-1:onde(q);
       // este compasso acaba antes desse tempo: vale o último do trecho em que ele cabe; ou o primeiro, se o trecho só começa depois
       if(j<0){while(q-C>=r.bi&&!(g.b[q]<r.fim-.5))q-=C;while(q<r.bi)q+=C;if(g.b[q]<r.fim-.5)j=S.i}
       if(j<0){/* nem um: trecho cortado à mão, menor que um compasso. Espera a altura em que ele começa */S.quando='compasso';S.bi=S.para=null}
       else{if(em!=null&&em<this.limite(D)[0]+1){S.em=Math.floor(em);S.i=j;S.para=Math.max(R[j].ini,Math.floor(g.b[q]))}else S.quando='fim';return}}
-    const fi=S.bi!=null?0:this.fase(D,R[S.i].vi);let em;
+    const fi=S.bi!=null?0:this.altura(D,R[S.i].vi,k),C=med(g,k).comp;let em;
     if(fi){let x=k-(g.f[k]??1)+1-C+fi;while(D.sai(x,R[S.i])<D.pos+sampleRate*.06)x+=C;em=D.sai(x,R[S.i])}
     else{if(S.quando=='compasso')while(k<N&&g.f[k]!=1)k++;em=g.b[k]??D.pos;if(em-D.pos<sampleRate*.06){k++;if(S.quando=='compasso')while(k<N&&g.f[k]!=1)k++;em=g.b[k]??em}em=Math.floor(em)}
     if(em<this.limite(D)[0])S.em=em;else S.quando='fim'}
   // na contagem, a pessoa escolheu outro trecho. Se ele começa noutra altura do compasso, a contagem acaba nela, e o tempo não quebra
-  acertaCont(D){const c=D.cont,C=D.gr.comp,r=D.rota[D.i],v=D.entraEm!=null?D.gr.o:r.vi,d=this.fase(D,v-c.vf+D.gr.o);if(d){let x=c.vf+(d>=C/2?d-C:d);const sai=()=>D.entraEm!=null?D.em(x):D.sai(x,r);while(sai()<D.pos+sampleRate*.06)x+=C;c.fim=sai();c.vf=x;c.bf=Math.ceil(x-1e-6)}c.bg=Math.round(c.vf+(D.entraEm!=null?0:r.bg-r.vi))}
+  acertaCont(D){const c=D.cont,C=c.comp||D.gr.comp,r=D.rota[D.i],v=D.entraEm!=null?D.gr.o:r.vi,/* num medley, a contagem é a do compasso em que ela começou */alt=x=>{x=((x%C)+C)%C;return x<1e-6||x>C-1e-6?0:x},d=c.f0!=null?alt((D.entraEm!=null?0:this.fase(D,r.vi)?this.fase(D,r.vi)-med(D.gr,r.vi).comp:0)-(c.f0+c.vf-c.bi)):this.fase(D,v-c.vf+D.gr.o);if(d){let x=c.vf+(d>=C/2?d-C:d);const sai=()=>D.entraEm!=null?D.em(x):D.sai(x,r);while(sai()<D.pos+sampleRate*.06)x+=C;c.fim=sai();c.vf=x;c.bf=Math.ceil(x-1e-6)}c.bg=Math.round(c.vf+(D.entraEm!=null?0:r.bg-r.vi))}
   // compasso pedido em S.bi: não sai da música, e acha a seção em que ele cai (a mais perto da que toca)
-  cabe(D,S){const R=D.rota,c=D.gr.comp,a=R.reduce((v,r)=>Math.min(v,r.bi),1/0);let z=-1;for(const r of R)z=Math.max(z,r.bf);while(S.bi>=z)S.bi-=c;while(S.bi<a)S.bi+=c;let i=-1;R.forEach((r,j)=>{if(S.bi>=r.bi&&S.bi<r.bf&&(i<0||Math.abs(j-D.i)<Math.abs(i-D.i)))i=j});if(i>=0){S.i=i;return}
+  cabe(D,S){const g=D.gr,R=D.rota,a=R.reduce((v,r)=>Math.min(v,r.bi),1/0);let z=-1;for(const r of R)z=Math.max(z,r.bf);while(S.bi>=z)S.bi=tempos1(g,S.bi,-1);while(S.bi<a)S.bi=tempos1(g,S.bi,1);let i=-1;R.forEach((r,j)=>{if(S.bi>=r.bi&&S.bi<r.bf&&(i<0||Math.abs(j-D.i)<Math.abs(i-D.i)))i=j});if(i>=0){S.i=i;return}
     // este compasso não está na ordem que toca: fica no primeiro ou no último do trecho de agora
-    const r=R[D.i],p=r.bi+(c+1-D.gr.f[r.bi])%c;S.i=D.i;S.bi=S.bi<p?p:p+Math.max(0,Math.floor((r.bf-1-p)/c))*c}
+    const r=R[D.i];let p=r.bi;while(g.f[p]!=1&&p<g.f.length)p++;S.i=D.i;if(S.bi<p)S.bi=p;else{S.bi=p;for(let k=p;k<r.bf;k++)if(g.f[k]==1)S.bi=k}}
   // o áudio do destino já chegou do aparelho?
   chegou(D,p){for(let i=Math.max(0,Math.floor(p/BL)),z=Math.min(Math.ceil(D.n/BL)-1,Math.floor((p+4410)/BL));i<=z;i++)for(const f of D.fx)if(f.b[i]===undefined)return false;return true}
   // para onde a música vai quando o trecho i acaba: [trecho, é repetição, amostra exata, se não for o começo dele]; -1: a música acaba
@@ -91,9 +99,9 @@ class Motor extends AudioWorkletProcessor{
   // onde se sai do trecho i para entrar no j, estando em p: [amostra, primeira batida depois dela, tempo 1 em que a guia conta a entrada].
   // Um logo depois do outro: na divisa. Senão, no ponto mais perto do fim em que o compasso está na altura em que o destino começa, para o click não perder o passo.
   // Repetindo um pedaço menor que um compasso, cortado à mão, basta fechar em batidas inteiras. O último valor diz isso: o compasso não fecha, e a guia não tem o que contar
-  saida(D,i,j,volta,para,p){const R=D.rota,s=R[i],q=R[j],C=D.gr.comp,o=D.gr.o,ok=[s.fim,s.bf,s.bgf];if(!q||!volta&&para==null&&q.ini==s.fim)return ok;
-    const fi=para!=null?0:this.fase(D,q.vi);if(!fi&&s.fimC!=null)return p<=s.fimC?[s.fimC,s.bfC,s.bfC]:[s.fimD,s.bfC+C,s.bfC+C];
-    let tam=0;if(volta)for(let k=j;k<=i;k++)tam+=R[k].vf-R[k].vi;const pa=volta&&!s.ult&&tam<C-.5&&(fi||this.fase(D,s.vf))?1:C;let x=pa==1?q.vi+Math.round(s.vf-q.vi):o+fi+C*Math.round((s.vf-o-fi)/C);while(x<s.vi+(volta?1:.5)-1e-6)x+=pa;const sai=()=>para!=null?D.em(x):D.sai(x,q);let e=sai();while(e<p){x+=pa;e=sai()}
+  saida(D,i,j,volta,para,p){const R=D.rota,s=R[i],q=R[j],me=med(D.gr,s.vf-1e-3),C=me.comp,o=me.b,ok=[s.fim,s.bf,s.bgf];if(!q||!volta&&para==null&&q.ini==s.fim)return ok;
+    const fi=para!=null?0:this.altura(D,q.vi,s.vf-1e-3);if(!fi&&s.fimC!=null)return p<=s.fimC?[s.fimC,s.bfC,s.bfC]:[s.fimD,s.bfC+C,s.bfC+C];
+    let tam=0;if(volta)for(let k=j;k<=i;k++)tam+=R[k].vf-R[k].vi;const pa=volta&&!s.ult&&tam<C-.5&&(fi||this.fase(D,s.vf))?1:C;let x=pa==1?q.vi+Math.round(s.vf-q.vi):o+fi+C*Math.round((s.vf-o-fi)/C);/* a troca de compasso é um tempo 1, mesmo que o compasso de antes fique curto */if(pa!=1&&!fi&&(x>me.z||me.z-s.vf<=Math.abs(x-s.vf)))x=me.z;const mais=()=>{x=pa==1||fi||!D.gr.mc?x+pa:tempos1(D.gr,x,1)};while(x<s.vi+(volta?1:.5)-1e-6)mais();const sai=()=>para!=null?D.em(x):D.sai(x,q);let e=sai();while(e<p){mais();e=sai()}
     return e>=0?[e,Math.ceil(x-1e-6),Math.round(x+(para!=null?0:q.bg-q.vi)),pa==1&&Math.abs(this.fase(D,x)-fi)>1e-6]:ok}
   // onde o trecho atual acaba
   limite(D){const s=D.seg,S=D.salto;if(!s)return[D.n,0,0];if(s===D.cont)return[s.fim,s.bf,s.bg];if(S&&S.em!=null)return[Math.max(s.fim,S.em),s.bf,s.bgf];const[j,v,para]=this.vai(D);return this.saida(D,D.i,j,v,para,D.pos)}
@@ -110,9 +118,9 @@ class Motor extends AudioWorkletProcessor{
   // desiste da palavra marcada para a próxima batida: a música pulou, parou ou mudou de rumo
   calar(D){D.ag=null;this.vozes=this.vozes.filter(v=>v.ag!==D||v.soou)}
   // ---------- click e guia numa batida ----------
-  batida(D,k,off){const g=D.gr,f=g.f[k],s=D.seg;if(!s)return;const ct=s===D.cont;const sub=(D.bt(k+1)??D.bt(k))-D.bt(k);
-    if(!D.semClick){const n=this.niv,m=n.mult;let v=f==1?n.ac:n.n;if(m==.5&&(g.comp%2?f!=1:f%2==0))v=0; /* compasso ímpar: só o tempo 1, para o click ficar regular */this.toca1(f==1?this.click.ac:this.click.n,off,v,'click');
-      const q=[];if(g.terno){if(n.c||m==2)q.push([1/3,'c',n.c||n.n*.7],[2/3,'c',n.c||n.n*.7]);if(n.s)q.push([1/6,'s',n.s],[.5,'s',n.s],[5/6,'s',n.s])}else{if(m==2||n.c)q.push([.5,m==2?'n':'c',m==2?n.n:n.c]);if(n.s)q.push([.25,'s',n.s],[.75,'s',n.s])}
+  batida(D,k,off){const g=D.gr,f=this.tempoDe(D,k),mk=D.cont?.f0!=null?D.cont:med(g,k),s=D.seg;if(!s)return;const ct=s===D.cont;const sub=(D.bt(k+1)??D.bt(k))-D.bt(k);
+    if(!D.semClick){const n=this.niv,m=n.mult;let v=f==1?n.ac:n.n;if(m==.5&&(mk.comp%2?f!=1:f%2==0))v=0; /* compasso ímpar: só o tempo 1, para o click ficar regular */this.toca1(f==1?this.click.ac:this.click.n,off,v,'click');
+      const q=[];if(mk.terno){if(n.c||m==2)q.push([1/3,'c',n.c||n.n*.7],[2/3,'c',n.c||n.n*.7]);if(n.s)q.push([1/6,'s',n.s],[.5,'s',n.s],[5/6,'s',n.s])}else{if(m==2||n.c)q.push([.5,m==2?'n':'c',m==2?n.n:n.c]);if(n.s)q.push([.25,'s',n.s],[.75,'s',n.s])}
       for(const[x,t,v]of q)this.vozes.push({b:this.click[t]||this.click.n,p:-(off+Math.round(x*sub)),g:v,c:'click',fim:null,sub:D})}
     const sem=!this.guia.liga||D.semClick,lim=this.limite(D)[0],prox=D.bt(k+1),q=D.ag===k?null:!sem&&this.dizer(D,k);D.ag=null;if(q)this.toca1(this.voz[q[0]],off,q[1],'guia');if(sem||prox==null||D.salto&&D.salto.em!=null&&prox>=D.salto.em-.5)return;
     // a palavra da próxima batida começa um pouco antes: é a sílaba forte, e não a consoante, que cai na batida
@@ -124,7 +132,7 @@ class Motor extends AudioWorkletProcessor{
       // partes que seguem direto uma na outra valem como uma seção só: a guia passa por elas sem falar e avisa o que vem depois da última
       for(let n=0;n<40;n++){const[j,volta]=ct&&!n?[i,0]:this.vai(D,i,S,L),q=R[j];if(!q)return null;const segue=!S&&!volta&&q.liso;if(falta>0&&!segue){px=q;break}if(!segue)tot=0;if(volta&&L==1)L=0;S=null;const[z,v,para]=this.vai(D,j,null,L),[,,f,solto]=this.saida(D,j,z,v,para,q.ini),t=f-q.bg;if(solto)return null;falta+=t;tot+=t;i=j}}
     if(!px||!px.voz||px.guia===false)return null;
-    const M=g.comp<3?g.comp*2:g.comp,A=this.guia.antes*M,nomeEm=ct?(tot>=2*M?2*M:0):Math.min(A,tot);
+    const cm=(ct&&s.f0!=null?s:med(g,k)).comp,M=cm<3?cm*2:cm,A=this.guia.antes*M,nomeEm=ct?(tot>=2*M?2*M:0):Math.min(A,tot);
     if(this.guia.nome&&nomeEm&&falta==nomeEm)return[this.voz[px.voz]?px.voz:'proxima',1];
     if(this.guia.conta&&px.conta!==false&&falta<=M){const num=M-falta+1;if(nomeEm<=M&&!(ct&&!nomeEm)&&num<3)return null;if(num<=8)return[num,.92]}return null}
   // pedaço calado de uma faixa. A descida e a subida acabam na divisa: o fim do pedaço de antes sai macio, e o ataque da batida seguinte, inteiro
@@ -199,7 +207,7 @@ class Motor extends AudioWorkletProcessor{
       v.p+=n;if(v.p>=L||v.fim===0)v.acabou=true}
     if(this.vozes.length)this.vozes=this.vozes.filter(v=>!v.acabou&&v.b);
     for(const c of out)for(let i=0;i<n;i++)if(c[i]>1)c[i]=1;else if(c[i]<-1)c[i]=-1;
-    this.cont+=n;if(this.cont>=1280){this.cont=0;const f=D=>({toca:D.toca,pos:D.pos,i:D.i,loop:D.loop,la:D.la,lz:D.lz,salto:D.salto?{i:D.salto.i,q:D.salto.quando}:null,fade:D.fade,fadeAlvo:D.fadeAlvo,faltas:D.faltas,ver:D.ver,cont:!!D.cont,seg:D.cont&&D.segura||0,bat:D.gr?D.gr.f[Math.max(0,D.bi-1)]:0,m:D.fx.map(x=>{const v=x.pk;x.pk=0;return v})});
+    this.cont+=n;if(this.cont>=1280){this.cont=0;const f=D=>({toca:D.toca,pos:D.pos,i:D.i,loop:D.loop,la:D.la,lz:D.lz,salto:D.salto?{i:D.salto.i,q:D.salto.quando}:null,fade:D.fade,fadeAlvo:D.fadeAlvo,faltas:D.faltas,ver:D.ver,cont:!!D.cont,seg:D.cont&&D.segura||0,bat:D.gr?this.tempoDe(D,Math.max(0,D.bi-1)):0,m:D.fx.map(x=>{const v=x.pk;x.pk=0;return v})});
       this.port.postMessage({t:'st',at:this.at,q:currentTime,d:[f(this.d[0]),f(this.d[1])],md:this.md});this.pa&&this.pa.postMessage({t:'st',at:this.at,d:this.d.map(D=>({pos:D.pos,i:D.i,loop:D.loop,la:D.la,lz:D.lz,salto:D.salto?D.salto.i:null,para:D.salto?D.salto.para:null,ver:D.ver,cont:D.cont?D.cont.fim:null,falt:D.falt}))});this.md={click:0,guia:0,pad:0,master:0};for(const D of this.d){D.faltas=0;D.falt=[]}}
     return true}
 }
