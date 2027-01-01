@@ -108,8 +108,8 @@ export function manterOrdem(m,fn){if(!m.arranjo?.length)return fn();const V=new 
 // muda só onde a marcação do pedaço que vai da seção de até a seção ate (ids) começa ('a') ou acaba ('z'); l: {compasso, pos}. Som, letra, acordes e BPM não mudam.
 // O vizinho cede espaço, mas nunca some: fica com pelo menos um compasso. Devolve 1 se mudou, 0 se parou no limite do vizinho, ou -1 se não cabe
 export function esticar(m,de,ate,k,l){const e=.12*m.bpm/60/m.comp,fim=compassoDe(m,fimMusica(m)),L=ordenadas(m),i=L.findIndex(s=>s.id==de),j=L.findIndex(s=>s.id==ate),fica=s=>({compasso:s.compasso,pos:s.pos}),poe=(s,q)=>{s.compasso=q.compasso;delete s.era;if(q.pos!=null)s.pos=q.pos;else delete s.pos};if(i<0||j<0)return-1;
-  if(k=='z'){const N=L[j+1];if(!N||l.compasso<L[j].compasso+e)return-1;const lim=Math.ceil((L[j+2]?.compasso??fim)-1e-6)-1;if(l.compasso>lim){poe(N,lim>N.compasso?{compasso:lim}:fica(N));return 0}poe(N,l);return 1}
-  const P=L[i-1];if(!P||l.compasso>(L[i+1]?.compasso??fim)-e)return-1;const lim=Math.floor(P.compasso+1e-6)+1;if(l.compasso<lim){poe(L[i],lim<L[i].compasso?{compasso:lim}:fica(L[i]));return 0}poe(L[i],l);return 1}
+  if(k=='z'){const N=L[j+1];if(!N||l.compasso<L[j].compasso+e)return-1;const px=L[j+2]?.compasso??fim;let lim=Math.ceil(px-1e-6)-1;/* a divisa do outro lado não está num tempo 1: a parte não pode ficar só com um fiapo */if(px-lim<.5)lim--;if(l.compasso>lim){poe(N,lim>N.compasso?{compasso:lim}:fica(N));return 0}poe(N,l);return 1}
+  const P=L[i-1];if(!P||l.compasso>(L[i+1]?.compasso??fim)-e)return-1;let lim=Math.floor(P.compasso+1e-6)+1;if(lim-P.compasso<.5)lim++;if(l.compasso<lim){poe(L[i],lim<L[i].compasso?{compasso:lim}:fica(L[i]));return 0}poe(L[i],l);return 1}
 // ordem igual à da gravação não é ordem própria
 export function arrumaOrdem(m){if(m.arranjo&&ordenadas(m).map(s=>s.id).join()==m.arranjo.join())m.arranjo=null;if(!m.copias?.length)m.copias=null}
 // divide a seção em que cai o compasso c (com pos, o ponto exato na gravação); devolve a parte nova, ou null se já há uma divisa ali
